@@ -156,35 +156,61 @@ class MainActivity : ComponentActivity() {
 
         val dock = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            background = glassBackground(24f)
-            setPadding(12, 7, 12, 7)
+            setPadding(8, 6, 8, 5)
         }
 
-        status = label("NOTHING PLAYING  •  Open a file to begin", 11f, Color.rgb(185, 225, 235)).apply {
+        fun panel(): LinearLayout = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER
+            background = glassBackground(18f)
+            setPadding(7, 5, 7, 5)
+        }
+        fun gap() { dock.addView(View(this), LinearLayout.LayoutParams(1, 5)) }
+
+        status = label("NOTHING PLAYING  •  Open a file to begin", 12f, Color.rgb(190, 230, 240)).apply {
             gravity = Gravity.CENTER
             maxLines = 1
         }
-        dock.addView(status, LinearLayout.LayoutParams(-1, 22))
+        val statusPanel = panel()
+        statusPanel.addView(status, LinearLayout.LayoutParams(-1, 30))
+        dock.addView(statusPanel, LinearLayout.LayoutParams(-1, 40))
+        gap()
 
-        val controls = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER
-            setPadding(0, 3, 0, 3)
-        }
-        controls.addView(button("FILE", true).apply {
-            textSize = 12f
+        val filePanel = panel()
+        filePanel.addView(button("OPEN VIDEO", true).apply {
+            textSize = 13f
             background = glassButton(true)
+            setOnClickListener { videoPicker.launch("video/*") }
+        }, LinearLayout.LayoutParams(0, 52, 1f).apply { marginEnd = 7 })
+        filePanel.addView(button("OPEN AUDIO").apply {
+            textSize = 13f
+            background = glassButton()
+            setOnClickListener { audioPicker.launch(arrayOf("audio/*")) }
+        }, LinearLayout.LayoutParams(0, 52, 1f).apply { marginEnd = 7 })
+        filePanel.addView(button("SAVE WAV").apply {
+            textSize = 13f
+            background = glassButton()
+            setOnClickListener {
+                if (selectedAudioUri == null) status.text = "Open an audio file first to export WAV."
+                else exportPicker.launch("ROYAL_SPATIAL_AUDIO.wav")
+            }
+        }, LinearLayout.LayoutParams(0, 52, 1f).apply { marginEnd = 7 })
+        filePanel.addView(button("MORE  ⋮").apply {
+            textSize = 13f
+            background = glassButton()
             setOnClickListener { showFileMenu(this) }
-        }, LinearLayout.LayoutParams(0, 48, 1.1f))
+        }, LinearLayout.LayoutParams(0, 52, 0.8f))
+        dock.addView(filePanel, LinearLayout.LayoutParams(-1, 62))
+        gap()
 
-        controls.addView(button("⏮").apply {
-            textSize = 17f
+        val transportPanel = panel()
+        transportPanel.addView(button("⏮  BACK").apply {
+            textSize = 12f
             background = glassButton()
             setOnClickListener { player?.let { p -> p.seekTo((p.currentPosition - 10_000).coerceAtLeast(0)) } }
-        }, LinearLayout.LayoutParams(0, 48, 0.85f))
-
-        playButton = button("▶").apply {
-            textSize = 19f
+        }, LinearLayout.LayoutParams(0, 54, 1f).apply { marginEnd = 8 })
+        playButton = button("▶  PLAY").apply {
+            textSize = 14f
             background = glassButton(true)
             setOnClickListener {
                 player?.let { p ->
@@ -193,10 +219,9 @@ class MainActivity : ComponentActivity() {
                 }
             }
         }
-        controls.addView(playButton, LinearLayout.LayoutParams(0, 48, 0.9f))
-
-        controls.addView(button("■").apply {
-            textSize = 18f
+        transportPanel.addView(playButton, LinearLayout.LayoutParams(0, 54, 1.15f).apply { marginEnd = 8 })
+        transportPanel.addView(button("■  STOP").apply {
+            textSize = 12f
             background = glassButton()
             setOnClickListener {
                 player?.stop()
@@ -204,55 +229,59 @@ class MainActivity : ComponentActivity() {
                 refreshPlayButton()
                 status.text = "STOPPED"
             }
-        }, LinearLayout.LayoutParams(0, 48, 0.85f))
-
-        controls.addView(button("⏭").apply {
-            textSize = 17f
-            background = glassButton()
-            setOnClickListener { player?.let { p ->
-                val target = if (p.duration > 0) (p.currentPosition + 10_000).coerceAtMost(p.duration) else p.currentPosition + 10_000
-                p.seekTo(target)
-            } }
-        }, LinearLayout.LayoutParams(0, 48, 0.85f))
-
-        controls.addView(button("SAVE").apply {
-            textSize = 11f
+        }, LinearLayout.LayoutParams(0, 54, 1f).apply { marginEnd = 8 })
+        transportPanel.addView(button("FORWARD  ⏭").apply {
+            textSize = 12f
             background = glassButton()
             setOnClickListener {
-                if (selectedAudioUri == null) status.text = "Open an audio file first to export WAV."
-                else exportPicker.launch("ROYAL_SPATIAL_AUDIO.wav")
+                player?.let { p ->
+                    val target = if (p.duration > 0) (p.currentPosition + 10_000).coerceAtMost(p.duration) else p.currentPosition + 10_000
+                    p.seekTo(target)
+                }
             }
-        }, LinearLayout.LayoutParams(0, 48, 0.9f))
-        dock.addView(controls, LinearLayout.LayoutParams(-1, 52))
+        }, LinearLayout.LayoutParams(0, 54, 1f))
+        dock.addView(transportPanel, LinearLayout.LayoutParams(-1, 64))
+        gap()
 
-        val soundRow = LinearLayout(this).apply {
+        val soundPanel = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            background = glassBackground(18f)
+            setPadding(10, 4, 10, 4)
+        }
+        val surroundRow = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
         }
-        surroundLabel = label("SURR $surroundLevel%", 10f, Color.rgb(190, 225, 235))
-        soundRow.addView(surroundLabel, LinearLayout.LayoutParams(65, 26))
-        soundRow.addView(SeekBar(this).apply {
+        surroundLabel = label("VIRTUAL SURROUND  $surroundLevel%", 11f, Color.rgb(190, 225, 235))
+        surroundRow.addView(surroundLabel, LinearLayout.LayoutParams(190, 30))
+        surroundRow.addView(SeekBar(this).apply {
             max = 100
             progress = surroundLevel
             setOnSeekBarChangeListener(seekListener { value ->
                 surroundLevel = value
-                surroundLabel.text = "SURR $value%"
+                surroundLabel.text = "VIRTUAL SURROUND  $value%"
                 applyAudioEffects()
             })
-        }, LinearLayout.LayoutParams(0, 30, 1f))
+        }, LinearLayout.LayoutParams(0, 34, 1f))
+        soundPanel.addView(surroundRow, LinearLayout.LayoutParams(-1, 34))
 
-        bassLabel = label("BASS $bassLevel%", 10f, Color.rgb(190, 225, 235))
-        soundRow.addView(bassLabel, LinearLayout.LayoutParams(62, 26))
-        soundRow.addView(SeekBar(this).apply {
+        val bassRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+        bassLabel = label("BASS ENHANCER  $bassLevel%", 11f, Color.rgb(190, 225, 235))
+        bassRow.addView(bassLabel, LinearLayout.LayoutParams(190, 30))
+        bassRow.addView(SeekBar(this).apply {
             max = 100
             progress = bassLevel
             setOnSeekBarChangeListener(seekListener { value ->
                 bassLevel = value
-                bassLabel.text = "BASS $value%"
+                bassLabel.text = "BASS ENHANCER  $value%"
                 applyAudioEffects()
             })
-        }, LinearLayout.LayoutParams(0, 30, 1f))
-        dock.addView(soundRow, LinearLayout.LayoutParams(-1, 30))
+        }, LinearLayout.LayoutParams(0, 34, 1f))
+        soundPanel.addView(bassRow, LinearLayout.LayoutParams(-1, 34))
+        dock.addView(soundPanel, LinearLayout.LayoutParams(-1, 78))
 
         root.addView(dock, LinearLayout.LayoutParams(-1, -2))
         setContentView(root)
@@ -385,7 +414,7 @@ class MainActivity : ComponentActivity() {
 
     private fun refreshPlayButton() {
         if (::playButton.isInitialized) playButton.text =
-            if (player?.isPlaying == true) "Ⅱ PAUSE" else "▶ PLAY"
+            if (player?.isPlaying == true) "Ⅱ  PAUSE" else "▶  PLAY"
     }
 
     private fun exportAudio(input: Uri, output: Uri) {
