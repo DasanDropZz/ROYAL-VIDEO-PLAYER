@@ -501,7 +501,7 @@ class MainActivity : ComponentActivity() {
     private fun playMedia(uri: Uri, isAudio: Boolean) {
         selectedMediaUri = uri
         if (isAudio) selectedAudioUri = uri
-        if (::mediaTitle.isInitialized) mediaTitle.text = uri.lastPathSegment ?: "Now Playing"
+        if (::fileTitle.isInitialized) fileTitle.text = uri.lastPathSegment?.substringAfterLast('/') ?: "Now Playing"
         // Remove the startup placeholder so the actual video surface is visible.
         emptyState.visibility = View.GONE
         playerView.visibility = View.VISIBLE
