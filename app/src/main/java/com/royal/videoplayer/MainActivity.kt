@@ -143,6 +143,7 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun buildInterface() {
+        status = label("", 10f, Color.rgb(190, 230, 240))
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(12, 8, 12, 8)
@@ -256,7 +257,7 @@ class MainActivity : ComponentActivity() {
                 setOnClickListener { action(); showPlayerControls() }
             }, LinearLayout.LayoutParams(width, 46).apply { marginEnd = 6 })
         }
-        addControl("⏮", 48) { player?.seekTo((player?.currentPosition ?: 0L) - 10_000L).also { if ((player?.currentPosition ?: 0L) < 0L) player?.seekTo(0) } }
+        addControl("⏮", 48) { player?.let { p -> p.seekTo((p.currentPosition - 10_000L).coerceAtLeast(0L)) } }
         playButton = button("▶").apply {
             textSize = 19f
             background = glassButton(true)
