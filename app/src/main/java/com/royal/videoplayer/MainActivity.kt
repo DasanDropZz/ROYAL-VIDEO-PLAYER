@@ -1,6 +1,7 @@
 package com.royal.videoplayer
 
 import android.graphics.Color
+import android.graphics.drawable.GradientDrawable
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
@@ -37,6 +38,7 @@ class MainActivity : ComponentActivity() {
     private lateinit var playButton: Button
     private lateinit var surroundLabel: TextView
     private lateinit var bassLabel: TextView
+    private lateinit var emptyState: TextView
     private val exportExecutor = Executors.newSingleThreadExecutor()
     private var surroundLevel = 65
     private var bassLevel = 35
@@ -99,50 +101,91 @@ class MainActivity : ComponentActivity() {
         if (hasFocus) hideSystemBars()
     }
 
-    private fun buildInterface() {
-        // Landscape full-screen player. Every app control stays in the bottom dock.
-        val root = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setBackgroundColor(Color.BLACK)
+    private fun glassBackground(radius: Float = 24f): GradientDrawable =
+        GradientDrawable(
+            GradientDrawable.Orientation.TL_BR,
+            intArrayOf(Color.argb(205, 42, 66, 82), Color.argb(185, 18, 25, 36), Color.argb(210, 12, 18, 28))
+        ).apply {
+            cornerRadius = radius
+            setStroke((1.2f * resources.displayMetrics.density), Color.argb(110, 170, 220, 235))
         }
 
+    private fun buildInterface() {
+        // Premium glass-style horizontal player inspired by the supplied reference.
+        val root = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(18, 12, 18, 10)
+            background = GradientDrawable(
+                GradientDrawable.Orientation.TL_BR,
+                intArrayOf(Color.rgb(8, 31, 43), Color.rgb(9, 17, 27), Color.rgb(4, 8, 14))
+            )
+        }
+
+        val brand = label("ROYAL  •  MEDIA PLAYER", 13f, Color.rgb(185, 225, 235)).apply {
+            gravity = Gravity.CENTER
+            letterSpacing = 0.18f
+        }
+        root.addView(brand, LinearLayout.LayoutParams(-1, 26))
+
+        val screenFrame = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            background = glassBackground(26f)
+            setPadding(3)
+        }
         playerView = PlayerView(this).apply {
             useController = false
             setShowBuffering(PlayerView.SHOW_BUFFERING_WHEN_PLAYING)
             setBackgroundColor(Color.BLACK)
             setResizeMode(androidx.media3.ui.AspectRatioFrameLayout.RESIZE_MODE_FIT)
         }
-        root.addView(playerView, LinearLayout.LayoutParams(-1, 0, 1f))
+        emptyState = label("ROYAL PLAYER\n\nChoose FILE to open a video or audio", 17f, Color.rgb(180, 220, 230)).apply {
+            gravity = Gravity.CENTER
+            textAlignment = View.TEXT_ALIGNMENT_CENTER
+            setLineSpacing(5f, 1f)
+            background = GradientDrawable(
+                GradientDrawable.Orientation.TL_BR,
+                intArrayOf(Color.rgb(15, 42, 54), Color.rgb(8, 15, 25))
+            ).apply { cornerRadius = 22f }
+        }
+        screenFrame.addView(playerView, LinearLayout.LayoutParams(-1, 0, 1f))
+        // Empty-state hint remains above the black player surface until media is selected.
+        screenFrame.addView(emptyState, LinearLayout.LayoutParams(-1, 0, 0f))
+        root.addView(screenFrame, LinearLayout.LayoutParams(-1, 0, 1f).apply {
+            bottomMargin = 10
+        })
 
         val dock = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setBackgroundColor(BG)
-            setPadding(8, 5, 8, 6)
+            background = glassBackground(24f)
+            setPadding(12, 7, 12, 7)
         }
 
-        status = label("READY  •  Open a video or audio file", 11f, GOLD).apply {
-            gravity = Gravity.CENTER_VERTICAL
+        status = label("NOTHING PLAYING  •  Open a file to begin", 11f, Color.rgb(185, 225, 235)).apply {
+            gravity = Gravity.CENTER
             maxLines = 1
         }
-        dock.addView(status, LinearLayout.LayoutParams(-1, 24))
+        dock.addView(status, LinearLayout.LayoutParams(-1, 22))
 
         val controls = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-            setBackgroundColor(PANEL)
-            setPadding(4, 3, 4, 3)
+            gravity = Gravity.CENTER
+            setPadding(0, 3, 0, 3)
         }
-        controls.addView(button("FILE ▾", true).apply {
+        controls.addView(button("FILE", true).apply {
             textSize = 12f
+            background = glassButton(true)
             setOnClickListener { showFileMenu(this) }
-        }, LinearLayout.LayoutParams(76, 44))
+        }, LinearLayout.LayoutParams(0, 48, 1.1f))
 
-        controls.addView(button("↶10").apply {
+        controls.addView(button("⏮").apply {
+            textSize = 17f
+            background = glassButton()
             setOnClickListener { player?.let { p -> p.seekTo((p.currentPosition - 10_000).coerceAtLeast(0)) } }
-        }, LinearLayout.LayoutParams(0, 44, 0.8f))
+        }, LinearLayout.LayoutParams(0, 48, 0.85f))
 
         playButton = button("▶").apply {
-            textSize = 17f
+            textSize = 19f
+            background = glassButton(true)
             setOnClickListener {
                 player?.let { p ->
                     if (p.isPlaying) p.pause() else p.play()
@@ -150,62 +193,56 @@ class MainActivity : ComponentActivity() {
                 }
             }
         }
-        controls.addView(playButton, LinearLayout.LayoutParams(0, 44, 0.9f))
+        controls.addView(playButton, LinearLayout.LayoutParams(0, 48, 0.9f))
 
         controls.addView(button("■").apply {
-            textSize = 16f
+            textSize = 18f
+            background = glassButton()
             setOnClickListener {
                 player?.stop()
                 player?.seekTo(0)
                 refreshPlayButton()
                 status.text = "STOPPED"
             }
-        }, LinearLayout.LayoutParams(0, 44, 0.8f))
+        }, LinearLayout.LayoutParams(0, 48, 0.85f))
 
-        controls.addView(button("10↷").apply {
+        controls.addView(button("⏭").apply {
+            textSize = 17f
+            background = glassButton()
             setOnClickListener { player?.let { p ->
                 val target = if (p.duration > 0) (p.currentPosition + 10_000).coerceAtMost(p.duration) else p.currentPosition + 10_000
                 p.seekTo(target)
             } }
-        }, LinearLayout.LayoutParams(0, 44, 0.8f))
+        }, LinearLayout.LayoutParams(0, 48, 0.85f))
 
-        controls.addView(button("RESET").apply {
-            setOnClickListener {
-                surroundLevel = 0
-                bassLevel = 0
-                surroundLabel.text = "SURROUND 0%"
-                bassLabel.text = "BASS 0%"
-                applyAudioEffects()
-            }
-        }, LinearLayout.LayoutParams(0, 44, 0.8f))
-
-        controls.addView(button("SAVE WAV", true).apply {
+        controls.addView(button("SAVE").apply {
+            textSize = 11f
+            background = glassButton()
             setOnClickListener {
                 if (selectedAudioUri == null) status.text = "Open an audio file first to export WAV."
                 else exportPicker.launch("ROYAL_SPATIAL_AUDIO.wav")
             }
-        }, LinearLayout.LayoutParams(0, 44, 1.1f))
-        dock.addView(controls, LinearLayout.LayoutParams(-1, 50))
+        }, LinearLayout.LayoutParams(0, 48, 0.9f))
+        dock.addView(controls, LinearLayout.LayoutParams(-1, 52))
 
         val soundRow = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-            setPadding(4, 2, 4, 0)
         }
-        surroundLabel = label("SURROUND $surroundLevel%", 10f, GOLD)
-        soundRow.addView(surroundLabel, LinearLayout.LayoutParams(92, 28))
+        surroundLabel = label("SURR $surroundLevel%", 10f, Color.rgb(190, 225, 235))
+        soundRow.addView(surroundLabel, LinearLayout.LayoutParams(65, 26))
         soundRow.addView(SeekBar(this).apply {
             max = 100
             progress = surroundLevel
             setOnSeekBarChangeListener(seekListener { value ->
                 surroundLevel = value
-                surroundLabel.text = "SURROUND $value%"
+                surroundLabel.text = "SURR $value%"
                 applyAudioEffects()
             })
         }, LinearLayout.LayoutParams(0, 30, 1f))
 
-        bassLabel = label("BASS $bassLevel%", 10f, GOLD)
-        soundRow.addView(bassLabel, LinearLayout.LayoutParams(66, 28))
+        bassLabel = label("BASS $bassLevel%", 10f, Color.rgb(190, 225, 235))
+        soundRow.addView(bassLabel, LinearLayout.LayoutParams(62, 26))
         soundRow.addView(SeekBar(this).apply {
             max = 100
             progress = bassLevel
@@ -215,11 +252,23 @@ class MainActivity : ComponentActivity() {
                 applyAudioEffects()
             })
         }, LinearLayout.LayoutParams(0, 30, 1f))
-        dock.addView(soundRow, LinearLayout.LayoutParams(-1, 32))
+        dock.addView(soundRow, LinearLayout.LayoutParams(-1, 30))
 
         root.addView(dock, LinearLayout.LayoutParams(-1, -2))
         setContentView(root)
     }
+
+    private fun glassButton(primary: Boolean = false): GradientDrawable =
+        GradientDrawable(
+            GradientDrawable.Orientation.TOP_BOTTOM,
+            if (primary)
+                intArrayOf(Color.rgb(110, 196, 211), Color.rgb(48, 115, 140))
+            else
+                intArrayOf(Color.argb(175, 75, 104, 120), Color.argb(175, 24, 40, 54))
+        ).apply {
+            cornerRadius = 18f
+            setStroke(1f, Color.argb(115, 195, 235, 245))
+        }
 
     private fun showFileMenu(anchor: View) {
         val menu = PopupMenu(this, anchor)
