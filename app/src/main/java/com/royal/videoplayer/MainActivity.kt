@@ -1,18 +1,24 @@
 package com.royal.videoplayer
 
 import android.graphics.Color
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Context
 import android.net.Uri
 import android.os.Bundle
 import android.view.Gravity
 import android.view.View
 import android.widget.Button
 import android.widget.LinearLayout
+import android.widget.PopupMenu
+import android.widget.Toast
 import android.widget.SeekBar
 import android.widget.ScrollView
 import android.widget.TextView
 import androidx.activity.ComponentActivity
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.core.view.setPadding
+import androidx.core.view.WindowCompat
 import androidx.media3.common.MediaItem
 import androidx.media3.common.Player
 import androidx.media3.exoplayer.ExoPlayer
@@ -26,6 +32,7 @@ class MainActivity : ComponentActivity() {
     private var virtualizer: Virtualizer? = null
     private var bassBoost: BassBoost? = null
     private var selectedAudioUri: Uri? = null
+    private var selectedMediaUri: Uri? = null
     private lateinit var playerView: PlayerView
     private lateinit var status: TextView
     private lateinit var playButton: Button
@@ -51,6 +58,9 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        WindowCompat.setDecorFitsSystemWindows(window, true)
+        window.statusBarColor = Color.rgb(8, 10, 16)
+        window.navigationBarColor = Color.rgb(8, 10, 16)
         window.decorView.systemUiVisibility = View.SYSTEM_UI_FLAG_VISIBLE
         buildInterface()
     }
@@ -76,11 +86,11 @@ class MainActivity : ComponentActivity() {
         }
 
     private fun buildInterface() {
-        // Familiar portrait-first player layout. The whole page scrolls on short screens.
+        // VLC-inspired layout: a clear toolbar and a dedicated File menu.
         val page = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setBackgroundColor(BG)
-            setPadding(12)
+            setPadding(10)
         }
         val scroller = ScrollView(this).apply {
             isFillViewport = true
@@ -88,23 +98,26 @@ class MainActivity : ComponentActivity() {
             addView(page)
         }
 
-        page.addView(label("ROYAL VIDEO PLAYER", 22f, GOLD), LinearLayout.LayoutParams(-1, 48))
-
-        val openVideo = button("OPEN VIDEO", true).apply {
-            textSize = 15f
-            minHeight = 52
-            minimumHeight = 52
-            setOnClickListener { videoPicker.launch("video/*") }
+        val toolbar = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setBackgroundColor(PANEL)
+            setPadding(12, 4, 8, 4)
         }
-        page.addView(openVideo, LinearLayout.LayoutParams(-1, 56))
-
-        val openAudio = button("OPEN AUDIO").apply {
+        toolbar.addView(label("ROYAL PLAYER", 19f, GOLD),
+            LinearLayout.LayoutParams(0, 54, 1f))
+        val fileMenuButton = button("FILE  ▾", true).apply {
             textSize = 14f
-            minHeight = 48
-            minimumHeight = 48
-            setOnClickListener { audioPicker.launch(arrayOf("audio/*")) }
+            minHeight = 44
+            minimumHeight = 44
+            setOnClickListener { showFileMenu(this) }
         }
-        page.addView(openAudio, LinearLayout.LayoutParams(-1, 52))
+        toolbar.addView(fileMenuButton, LinearLayout.LayoutParams(104, 48))
+        page.addView(toolbar, LinearLayout.LayoutParams(-1, 58))
+
+        page.addView(label("VIDEO / AUDIO PLAYER", 12f, MUTED).apply {
+            gravity = Gravity.CENTER
+        }, LinearLayout.LayoutParams(-1, 34))
 
         playerView = PlayerView(this).apply {
             useController = true
@@ -171,6 +184,55 @@ class MainActivity : ComponentActivity() {
         setContentView(scroller)
     }
 
+    private fun showFileMenu(anchor: View) {
+        val menu = PopupMenu(this, anchor)
+        menu.menu.add("Open Video").setOnMenuItemClickListener {
+            videoPicker.launch("video/*")
+            true
+        }
+        menu.menu.add("Open Audio").setOnMenuItemClickListener {
+            audioPicker.launch(arrayOf("audio/*"))
+            true
+        }
+        menu.menu.add("Save / Export WAV").setOnMenuItemClickListener {
+            val input = selectedAudioUri
+            if (input == null) {
+                status.text = "Open an audio file first to save as WAV."
+            } else {
+                exportPicker.launch("ROYAL_SPATIAL_AUDIO.wav")
+            }
+            true
+        }
+        menu.menu.add("Cut current selection").setOnMenuItemClickListener {
+            val uri = selectedMediaUri
+            if (uri == null) {
+                status.text = "No media selected to cut."
+            } else {
+                copyUriToClipboard(uri, "ROYAL PLAYER CUT")
+                player?.stop()
+                playerView.player = null
+                status.text = "Selection cut from player and copied to clipboard. Original file is unchanged."
+            }
+            true
+        }
+        menu.menu.add("Copy current file").setOnMenuItemClickListener {
+            val uri = selectedMediaUri
+            if (uri == null) status.text = "Open a media file first to copy it."
+            else {
+                copyUriToClipboard(uri, "ROYAL PLAYER MEDIA")
+                status.text = "Media reference copied to clipboard."
+            }
+            true
+        }
+        menu.show()
+    }
+
+    private fun copyUriToClipboard(uri: Uri, label: String) {
+        val clipboard = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+        clipboard.setPrimaryClip(ClipData.newUri(contentResolver, label, uri))
+        Toast.makeText(this, "Copied media reference", Toast.LENGTH_SHORT).show()
+    }
+
     private fun seekListener(onProgress: (Int) -> Unit) = object : SeekBar.OnSeekBarChangeListener {
         override fun onProgressChanged(seekBar: SeekBar?, progress: Int, fromUser: Boolean) {
             if (fromUser) onProgress(progress)
@@ -180,6 +242,8 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun playMedia(uri: Uri, isAudio: Boolean) {
+        selectedMediaUri = uri
+        if (isAudio) selectedAudioUri = uri
         releaseEffects()
         player?.release()
         player = ExoPlayer.Builder(this)
