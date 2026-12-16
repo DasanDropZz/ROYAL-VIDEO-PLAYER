@@ -5,6 +5,8 @@ import android.graphics.drawable.GradientDrawable
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
+import android.content.Intent
+import android.text.TextUtils
 import android.net.Uri
 import android.os.Bundle
 import android.os.Handler
@@ -42,11 +44,16 @@ class MainActivity : ComponentActivity() {
     private lateinit var playButton: Button
     private lateinit var surroundLabel: TextView
     private lateinit var bassLabel: TextView
+    private lateinit var timeline: SeekBar
+    private lateinit var currentTimeLabel: TextView
+    private lateinit var durationLabel: TextView
+    private lateinit var mediaTitle: TextView
+    private var isSeekingByUser = false
     private lateinit var emptyState: TextView
     private lateinit var controlsDock: LinearLayout
-    private lateinit var brandHeader: TextView
     private val controlsHandler = Handler(Looper.getMainLooper())
     private val hideControlsTask = Runnable { hidePlayerControls() }
+    private val progressTask = object : Runnable { override fun run() { updateTimeline(); controlsHandler.postDelayed(this, 250L) } }
     private val exportExecutor = Executors.newSingleThreadExecutor()
     private var surroundLevel = 65
     private var bassLevel = 35
@@ -129,14 +136,33 @@ class MainActivity : ComponentActivity() {
             )
         }
 
-        brandHeader = label("ROYAL  •  MEDIA PLAYER", 13f, Color.rgb(185, 225, 235)).apply {
-            gravity = Gravity.CENTER
-            letterSpacing = 0.18f
+
+        val topBar = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            background = glassBackground(24f)
+            setPadding(10, 5, 10, 5)
         }
-        root.addView(brandHeader, LinearLayout.LayoutParams(-1, 26))
+        fun topAction(text: String, action: () -> Unit): Button =
+            button(text).apply {
+                textSize = 18f
+                background = glassButton()
+                setOnClickListener { action() }
+            }
+        topBar.addView(topAction("‹") { player?.seekTo(0) }, LinearLayout.LayoutParams(42, 42).apply { marginEnd = 7 })
+        mediaTitle = label("ROYAL VIDEO PLAYER", 13f, Color.rgb(205, 238, 245)).apply {
+            gravity = Gravity.CENTER_VERTICAL
+            maxLines = 1
+            ellipsize = TextUtils.TruncateAt.MIDDLE
+        }
+        topBar.addView(mediaTitle, LinearLayout.LayoutParams(0, 42, 1f))
+        topBar.addView(topAction("＋") { videoPicker.launch("video/*") }, LinearLayout.LayoutParams(42, 42).apply { marginStart = 5 })
+        topBar.addView(topAction("⇧") { shareCurrentMedia() }, LinearLayout.LayoutParams(42, 42).apply { marginStart = 5 })
+        topBar.addView(topAction("⋯") { showPlayerMenu(it) }, LinearLayout.LayoutParams(42, 42).apply { marginStart = 5 })
+        root.addView(topBar, LinearLayout.LayoutParams(-1, 54).apply { bottomMargin = 8 })
 
         val screenFrame = FrameLayout(this).apply {
-            background = glassBackground(26f)
+            background = glassBackground(24f)
             setPadding(3)
         }
         playerView = PlayerView(this).apply {
@@ -145,154 +171,99 @@ class MainActivity : ComponentActivity() {
             setBackgroundColor(Color.BLACK)
             setResizeMode(androidx.media3.ui.AspectRatioFrameLayout.RESIZE_MODE_FIT)
         }
-        emptyState = label("ROYAL PLAYER\n\nChoose FILE to open a video or audio", 17f, Color.rgb(180, 220, 230)).apply {
+        emptyState = label("ROYAL PLAYER\n\n＋  TAP TO OPEN VIDEO", 18f, Color.rgb(180, 225, 235)).apply {
             gravity = Gravity.CENTER
             textAlignment = View.TEXT_ALIGNMENT_CENTER
-            setLineSpacing(5f, 1f)
+            setLineSpacing(6f, 1f)
             background = GradientDrawable(
                 GradientDrawable.Orientation.TL_BR,
-                intArrayOf(Color.rgb(15, 42, 54), Color.rgb(8, 15, 25))
-            ).apply { cornerRadius = 22f }
+                intArrayOf(Color.rgb(14, 55, 68), Color.rgb(7, 17, 28))
+            ).apply { cornerRadius = 20f }
+            setOnClickListener { videoPicker.launch("video/*") }
         }
         screenFrame.addView(playerView, FrameLayout.LayoutParams(-1, -1))
-        // Floating hint sits over the video surface until a file is opened.
         screenFrame.addView(emptyState, FrameLayout.LayoutParams(-1, -1))
-        root.addView(screenFrame, LinearLayout.LayoutParams(-1, 0, 1f).apply {
-            bottomMargin = 10
-        })
+        root.addView(screenFrame, LinearLayout.LayoutParams(-1, 0, 1f).apply { bottomMargin = 9 })
 
         controlsDock = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(8, 6, 8, 5)
+            background = glassBackground(26f)
+            setPadding(14, 8, 14, 8)
         }
-        val dock = controlsDock
+        val timelineRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+        currentTimeLabel = label("00:00", 11f, Color.rgb(210, 238, 244))
+        durationLabel = label("00:00", 11f, Color.rgb(170, 205, 215)).apply { gravity = Gravity.END }
+        timelineRow.addView(currentTimeLabel, LinearLayout.LayoutParams(52, 28))
+        timeline = SeekBar(this).apply {
+            max = 1000
+            progress = 0
+            setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
+                override fun onProgressChanged(bar: SeekBar?, progress: Int, fromUser: Boolean) {
+                    if (fromUser) {
+                        val d = player?.duration ?: 0L
+                        currentTimeLabel.text = formatTime(d * progress / 1000L)
+                    }
+                }
+                override fun onStartTrackingTouch(bar: SeekBar?) { isSeekingByUser = true; showPlayerControls() }
+                override fun onStopTrackingTouch(bar: SeekBar?) {
+                    val p = player
+                    if (p != null && p.duration > 0) p.seekTo(p.duration * (bar?.progress ?: 0) / 1000L)
+                    isSeekingByUser = false
+                    showPlayerControls()
+                }
+            })
+        }
+        timelineRow.addView(timeline, LinearLayout.LayoutParams(0, 34, 1f))
+        timelineRow.addView(durationLabel, LinearLayout.LayoutParams(52, 28))
+        controlsDock.addView(timelineRow, LinearLayout.LayoutParams(-1, 34))
 
-        fun panel(): LinearLayout = LinearLayout(this).apply {
+        val controlRow = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER
-            background = glassBackground(18f)
-            setPadding(7, 5, 7, 5)
         }
-        fun gap() { dock.addView(View(this), LinearLayout.LayoutParams(1, 5)) }
-
-        status = label("NOTHING PLAYING  •  Open a file to begin", 12f, Color.rgb(190, 230, 240)).apply {
-            gravity = Gravity.CENTER
-            maxLines = 1
-        }
-        val statusPanel = panel()
-        statusPanel.addView(status, LinearLayout.LayoutParams(-1, 30))
-        dock.addView(statusPanel, LinearLayout.LayoutParams(-1, 40))
-        gap()
-
-        val filePanel = panel()
-        filePanel.addView(button("OPEN VIDEO", true).apply {
-            textSize = 13f
-            background = glassButton(true)
-            setOnClickListener { videoPicker.launch("video/*") }
-        }, LinearLayout.LayoutParams(0, 52, 1f).apply { marginEnd = 7 })
-        filePanel.addView(button("OPEN AUDIO").apply {
-            textSize = 13f
-            background = glassButton()
-            setOnClickListener { audioPicker.launch(arrayOf("audio/*")) }
-        }, LinearLayout.LayoutParams(0, 52, 1f).apply { marginEnd = 7 })
-        filePanel.addView(button("SAVE WAV").apply {
-            textSize = 13f
-            background = glassButton()
-            setOnClickListener {
-                if (selectedAudioUri == null) status.text = "Open an audio file first to export WAV."
-                else exportPicker.launch("ROYAL_SPATIAL_AUDIO.wav")
+        fun addControl(text: String, weight: Float = 1f, primary: Boolean = false, action: () -> Unit) {
+            val b = button(text, primary).apply {
+                textSize = if (primary) 20f else 17f
+                background = glassButton(primary)
+                setOnClickListener { action(); showPlayerControls() }
             }
-        }, LinearLayout.LayoutParams(0, 52, 1f).apply { marginEnd = 7 })
-        filePanel.addView(button("MORE  ⋮").apply {
-            textSize = 13f
-            background = glassButton()
-            setOnClickListener { showFileMenu(this) }
-        }, LinearLayout.LayoutParams(0, 52, 0.8f))
-        dock.addView(filePanel, LinearLayout.LayoutParams(-1, 62))
-        gap()
-
-        val transportPanel = panel()
-        transportPanel.addView(button("⏮  BACK").apply {
-            textSize = 12f
-            background = glassButton()
-            setOnClickListener { player?.let { p -> p.seekTo((p.currentPosition - 10_000).coerceAtLeast(0)) } }
-        }, LinearLayout.LayoutParams(0, 54, 1f).apply { marginEnd = 8 })
-        playButton = button("▶  PLAY").apply {
-            textSize = 14f
+            controlRow.addView(b, LinearLayout.LayoutParams(0, 52, weight).apply {
+                marginStart = 4
+                marginEnd = 4
+            })
+        }
+        addControl("⏮") { player?.let { it.seekTo((it.currentPosition - 10_000L).coerceAtLeast(0L)) } }
+        playButton = button("▶", true).apply {
+            textSize = 22f
             background = glassButton(true)
             setOnClickListener {
-                player?.let { p ->
-                    if (p.isPlaying) p.pause() else p.play()
-                    refreshPlayButton()
-                }
-            }
-        }
-        transportPanel.addView(playButton, LinearLayout.LayoutParams(0, 54, 1.15f).apply { marginEnd = 8 })
-        transportPanel.addView(button("■  STOP").apply {
-            textSize = 12f
-            background = glassButton()
-            setOnClickListener {
-                player?.stop()
-                player?.seekTo(0)
+                player?.let { if (it.isPlaying) it.pause() else it.play() }
                 refreshPlayButton()
-                status.text = "STOPPED"
+                showPlayerControls()
             }
-        }, LinearLayout.LayoutParams(0, 54, 1f).apply { marginEnd = 8 })
-        transportPanel.addView(button("FORWARD  ⏭").apply {
-            textSize = 12f
-            background = glassButton()
-            setOnClickListener {
-                player?.let { p ->
-                    val target = if (p.duration > 0) (p.currentPosition + 10_000).coerceAtMost(p.duration) else p.currentPosition + 10_000
-                    p.seekTo(target)
-                }
+        }
+        controlRow.addView(playButton, LinearLayout.LayoutParams(0, 52, 1.2f).apply { marginStart = 4; marginEnd = 4 })
+        addControl("⏭") {
+            player?.let { p ->
+                val end = if (p.duration > 0) p.duration else Long.MAX_VALUE
+                p.seekTo((p.currentPosition + 10_000L).coerceAtMost(end))
             }
-        }, LinearLayout.LayoutParams(0, 54, 1f))
-        dock.addView(transportPanel, LinearLayout.LayoutParams(-1, 64))
-        gap()
-
-        val soundPanel = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            background = glassBackground(18f)
-            setPadding(10, 4, 10, 4)
         }
-        val surroundRow = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-        }
-        surroundLabel = label("VIRTUAL SURROUND  $surroundLevel%", 11f, Color.rgb(190, 225, 235))
-        surroundRow.addView(surroundLabel, LinearLayout.LayoutParams(190, 30))
-        surroundRow.addView(SeekBar(this).apply {
-            max = 100
-            progress = surroundLevel
-            setOnSeekBarChangeListener(seekListener { value ->
-                surroundLevel = value
-                surroundLabel.text = "VIRTUAL SURROUND  $value%"
-                applyAudioEffects()
-            })
-        }, LinearLayout.LayoutParams(0, 34, 1f))
-        soundPanel.addView(surroundRow, LinearLayout.LayoutParams(-1, 34))
-
-        val bassRow = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-        }
-        bassLabel = label("BASS ENHANCER  $bassLevel%", 11f, Color.rgb(190, 225, 235))
-        bassRow.addView(bassLabel, LinearLayout.LayoutParams(190, 30))
-        bassRow.addView(SeekBar(this).apply {
-            max = 100
-            progress = bassLevel
-            setOnSeekBarChangeListener(seekListener { value ->
-                bassLevel = value
-                bassLabel.text = "BASS ENHANCER  $value%"
-                applyAudioEffects()
-            })
-        }, LinearLayout.LayoutParams(0, 34, 1f))
-        soundPanel.addView(bassRow, LinearLayout.LayoutParams(-1, 34))
-        dock.addView(soundPanel, LinearLayout.LayoutParams(-1, 78))
-
-        root.addView(dock, LinearLayout.LayoutParams(-1, -2))
+        addControl("◖))") { showVolumePopup(playButton) }
+        addControl("☷") { showQueuePopup(playButton) }
+        addControl("⋯") { showPlayerMenu(playButton) }
+        controlsDock.addView(controlRow, LinearLayout.LayoutParams(-1, 58))
+        root.addView(controlsDock, LinearLayout.LayoutParams(-1, -2))
         setContentView(root)
+        playerView.setOnClickListener { showPlayerControls() }
+        screenFrame.setOnClickListener { showPlayerControls() }
+        showPlayerControls()
+        controlsHandler.removeCallbacks(progressTask)
+        controlsHandler.post(progressTask)
+
         playerView.setOnClickListener { showPlayerControls() }
         screenFrame.setOnClickListener { showPlayerControls() }
         emptyState.setOnClickListener { showPlayerControls() }
@@ -300,22 +271,93 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun showPlayerControls() {
-        if (!::controlsDock.isInitialized || !::brandHeader.isInitialized) return
+        if (!::controlsDock.isInitialized) return
         controlsDock.visibility = View.VISIBLE
-        brandHeader.visibility = View.VISIBLE
+        controlsDock.animate().alpha(1f).setDuration(180).start()
         controlsHandler.removeCallbacks(hideControlsTask)
         controlsHandler.postDelayed(hideControlsTask, 5_000L)
     }
 
     private fun hidePlayerControls() {
-        if (!::controlsDock.isInitialized || !::brandHeader.isInitialized) return
-        controlsDock.visibility = View.GONE
-        brandHeader.visibility = View.GONE
+        if (!::controlsDock.isInitialized) return
+        controlsDock.animate().alpha(0f).setDuration(220).withEndAction { controlsDock.visibility = View.GONE }.start()
     }
 
     override fun dispatchTouchEvent(ev: MotionEvent): Boolean {
         if (ev.actionMasked == MotionEvent.ACTION_DOWN) showPlayerControls()
         return super.dispatchTouchEvent(ev)
+    }
+
+
+    private fun formatTime(ms: Long): String {
+        if (ms < 0 || ms == androidx.media3.common.C.TIME_UNSET) return "00:00"
+        val total = ms / 1000L
+        return if (total >= 3600L) String.format("%d:%02d:%02d", total / 3600L, (total % 3600L) / 60L, total % 60L)
+        else String.format("%02d:%02d", total / 60L, total % 60L)
+    }
+
+    private fun updateTimeline() {
+        val p = player ?: return
+        val duration = p.duration
+        if (duration > 0) {
+            if (!isSeekingByUser) timeline.progress = ((p.currentPosition * 1000L) / duration).toInt().coerceIn(0, 1000)
+            currentTimeLabel.text = formatTime(p.currentPosition)
+            durationLabel.text = formatTime(duration)
+        } else {
+            if (!isSeekingByUser) timeline.progress = 0
+            currentTimeLabel.text = formatTime(p.currentPosition)
+            durationLabel.text = "00:00"
+        }
+    }
+
+    private fun shareCurrentMedia() {
+        val uri = selectedMediaUri ?: run { status.text = "Open a video first."; return }
+        val intent = Intent(Intent.ACTION_SEND).apply {
+            type = contentResolver.getType(uri) ?: "video/*"
+            putExtra(Intent.EXTRA_STREAM, uri)
+            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        }
+        startActivity(Intent.createChooser(intent, "Share video"))
+    }
+
+    private fun showVolumePopup(anchor: View) {
+        val panel = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(18, 12, 18, 12)
+            background = glassBackground(18f)
+        }
+        panel.addView(label("VOLUME", 12f, Color.WHITE))
+        val seek = SeekBar(this).apply { max = 100; progress = ((player?.volume ?: 1f) * 100).toInt() }
+        seek.setOnSeekBarChangeListener(seekListener { player?.volume = it / 100f })
+        panel.addView(seek, LinearLayout.LayoutParams(220, 40))
+        android.widget.PopupWindow(panel, -2, -2, true).apply {
+            isOutsideTouchable = true
+            elevation = 14f
+            showAsDropDown(anchor)
+        }
+    }
+
+    private fun showQueuePopup(anchor: View) {
+        val menu = PopupMenu(this, anchor)
+        menu.menu.add("Open another video").setOnMenuItemClickListener { videoPicker.launch("video/*"); true }
+        menu.menu.add("Open audio file").setOnMenuItemClickListener { audioPicker.launch(arrayOf("audio/*")); true }
+        menu.menu.add("Current media info").setOnMenuItemClickListener {
+            status.text = selectedMediaUri?.lastPathSegment ?: "No media loaded"; true
+        }
+        menu.show()
+    }
+
+    private fun showPlayerMenu(anchor: View) {
+        val menu = PopupMenu(this, anchor)
+        menu.menu.add("Open video").setOnMenuItemClickListener { videoPicker.launch("video/*"); true }
+        menu.menu.add("Open audio").setOnMenuItemClickListener { audioPicker.launch(arrayOf("audio/*")); true }
+        menu.menu.add("Share current media").setOnMenuItemClickListener { shareCurrentMedia(); true }
+        menu.menu.add("Export spatial WAV").setOnMenuItemClickListener {
+            if (selectedAudioUri == null) status.text = "Open an audio file first."
+            else exportPicker.launch("ROYAL_SPATIAL_AUDIO.wav")
+            true
+        }
+        menu.show()
     }
 
     private fun glassButton(primary: Boolean = false): GradientDrawable =
@@ -390,6 +432,7 @@ class MainActivity : ComponentActivity() {
     private fun playMedia(uri: Uri, isAudio: Boolean) {
         selectedMediaUri = uri
         if (isAudio) selectedAudioUri = uri
+        if (::mediaTitle.isInitialized) mediaTitle.text = uri.lastPathSegment ?: "Now Playing"
         // Remove the startup placeholder so the actual video surface is visible.
         emptyState.visibility = View.GONE
         playerView.visibility = View.VISIBLE
@@ -451,7 +494,7 @@ class MainActivity : ComponentActivity() {
 
     private fun refreshPlayButton() {
         if (::playButton.isInitialized) playButton.text =
-            if (player?.isPlaying == true) "Ⅱ  PAUSE" else "▶  PLAY"
+            if (player?.isPlaying == true) "Ⅱ" else "▶"
     }
 
     private fun exportAudio(input: Uri, output: Uri) {
@@ -483,6 +526,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onDestroy() {
         controlsHandler.removeCallbacks(hideControlsTask)
+        controlsHandler.removeCallbacks(progressTask)
         exportExecutor.shutdown()
         super.onDestroy()
     }
