@@ -7,6 +7,9 @@ import android.content.ClipboardManager
 import android.content.Context
 import android.net.Uri
 import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
+import android.view.MotionEvent
 import android.view.Gravity
 import android.view.View
 import android.widget.Button
@@ -40,6 +43,10 @@ class MainActivity : ComponentActivity() {
     private lateinit var surroundLabel: TextView
     private lateinit var bassLabel: TextView
     private lateinit var emptyState: TextView
+    private lateinit var controlsDock: LinearLayout
+    private lateinit var brandHeader: TextView
+    private val controlsHandler = Handler(Looper.getMainLooper())
+    private val hideControlsTask = Runnable { hidePlayerControls() }
     private val exportExecutor = Executors.newSingleThreadExecutor()
     private var surroundLevel = 65
     private var bassLevel = 35
@@ -122,11 +129,11 @@ class MainActivity : ComponentActivity() {
             )
         }
 
-        val brand = label("ROYAL  •  MEDIA PLAYER", 13f, Color.rgb(185, 225, 235)).apply {
+        brandHeader = label("ROYAL  •  MEDIA PLAYER", 13f, Color.rgb(185, 225, 235)).apply {
             gravity = Gravity.CENTER
             letterSpacing = 0.18f
         }
-        root.addView(brand, LinearLayout.LayoutParams(-1, 26))
+        root.addView(brandHeader, LinearLayout.LayoutParams(-1, 26))
 
         val screenFrame = FrameLayout(this).apply {
             background = glassBackground(26f)
@@ -154,10 +161,11 @@ class MainActivity : ComponentActivity() {
             bottomMargin = 10
         })
 
-        val dock = LinearLayout(this).apply {
+        controlsDock = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(8, 6, 8, 5)
         }
+        val dock = controlsDock
 
         fun panel(): LinearLayout = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
@@ -285,6 +293,29 @@ class MainActivity : ComponentActivity() {
 
         root.addView(dock, LinearLayout.LayoutParams(-1, -2))
         setContentView(root)
+        playerView.setOnClickListener { showPlayerControls() }
+        screenFrame.setOnClickListener { showPlayerControls() }
+        emptyState.setOnClickListener { showPlayerControls() }
+        showPlayerControls()
+    }
+
+    private fun showPlayerControls() {
+        if (!::controlsDock.isInitialized || !::brandHeader.isInitialized) return
+        controlsDock.visibility = View.VISIBLE
+        brandHeader.visibility = View.VISIBLE
+        controlsHandler.removeCallbacks(hideControlsTask)
+        controlsHandler.postDelayed(hideControlsTask, 5_000L)
+    }
+
+    private fun hidePlayerControls() {
+        if (!::controlsDock.isInitialized || !::brandHeader.isInitialized) return
+        controlsDock.visibility = View.GONE
+        brandHeader.visibility = View.GONE
+    }
+
+    override fun dispatchTouchEvent(ev: MotionEvent): Boolean {
+        if (ev.actionMasked == MotionEvent.ACTION_DOWN) showPlayerControls()
+        return super.dispatchTouchEvent(ev)
     }
 
     private fun glassButton(primary: Boolean = false): GradientDrawable =
@@ -445,6 +476,7 @@ class MainActivity : ComponentActivity() {
     }
 
     override fun onDestroy() {
+        controlsHandler.removeCallbacks(hideControlsTask)
         exportExecutor.shutdown()
         super.onDestroy()
     }
