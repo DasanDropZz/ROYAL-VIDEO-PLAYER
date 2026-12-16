@@ -163,7 +163,10 @@ class MainActivity : ComponentActivity() {
 
     private fun playVideo(uri: Uri) {
         exoPlayer?.release()
-        exoPlayer = ExoPlayer.Builder(this).build().also { player ->
+        exoPlayer = ExoPlayer.Builder(this)
+            .setSeekBackIncrementMs(10_000)
+            .setSeekForwardIncrementMs(10_000)
+            .build().also { player ->
             playerView.player = player
             player.setMediaItem(MediaItem.fromUri(uri))
             player.addListener(object : Player.Listener {
