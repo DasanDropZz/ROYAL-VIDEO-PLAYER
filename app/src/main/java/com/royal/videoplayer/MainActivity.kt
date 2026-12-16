@@ -83,7 +83,7 @@ class MainActivity : ComponentActivity() {
             setPadding(12)
         }
         val scroller = ScrollView(this).apply {
-            fillViewport = true
+            isFillViewport = true
             isVerticalScrollBarEnabled = true
             addView(page)
         }
@@ -102,7 +102,7 @@ class MainActivity : ComponentActivity() {
             textSize = 14f
             minHeight = 48
             minimumHeight = 48
-            setOnClickListener { audioPicker.launch("audio/*") }
+            setOnClickListener { audioPicker.launch(arrayOf("audio/*")) }
         }
         page.addView(openAudio, LinearLayout.LayoutParams(-1, 52))
 
