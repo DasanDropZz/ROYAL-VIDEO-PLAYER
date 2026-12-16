@@ -35,7 +35,7 @@ class MainActivity : ComponentActivity() {
     private var surroundLevel = 65
     private var bassLevel = 35
 
-    private val videoPicker = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+    private val videoPicker = registerForActivityResult(ActivityResultContracts.GetContent()) { uri ->
         uri?.let { playMedia(it, false) }
     }
     private val audioPicker = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
@@ -51,8 +51,6 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        requestedOrientation = android.content.pm.ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE
-        // Keep Android status and navigation bars visible; never force immersive full-screen.
         window.decorView.systemUiVisibility = View.SYSTEM_UI_FLAG_VISIBLE
         buildInterface()
     }
@@ -78,82 +76,62 @@ class MainActivity : ComponentActivity() {
         }
 
     private fun buildInterface() {
-        val root = LinearLayout(this).apply {
+        // Familiar portrait-first player layout. The whole page scrolls on short screens.
+        val page = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setBackgroundColor(BG)
-            setPadding(6)
-            clipChildren = false
-            clipToPadding = false
+            setPadding(12)
         }
-        val header = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-            setPadding(2, 0, 2, 4)
+        val scroller = ScrollView(this).apply {
+            fillViewport = true
+            isVerticalScrollBarEnabled = true
+            addView(page)
         }
-        val brand = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-        brand.addView(label("ROYAL", 17f, GOLD))
-        brand.addView(label("VIDEO PLAYER", 8f, MUTED))
-        header.addView(brand, LinearLayout.LayoutParams(0, -2, 0.8f))
-        header.addView(button("OPEN VIDEO", true).apply {
-            setOnClickListener { videoPicker.launch(arrayOf("video/*")) }
-        }, LinearLayout.LayoutParams(0, 38, 1.15f))
-        header.addView(button("OPEN AUDIO").apply {
-            setOnClickListener { audioPicker.launch(arrayOf("audio/*")) }
-        }, LinearLayout.LayoutParams(0, 38, 1.15f))
-        root.addView(header)
 
-        val body = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            weightSum = 10f
+        page.addView(label("ROYAL VIDEO PLAYER", 22f, GOLD), LinearLayout.LayoutParams(-1, 48))
+
+        val openVideo = button("OPEN VIDEO", true).apply {
+            textSize = 15f
+            minHeight = 52
+            minimumHeight = 52
+            setOnClickListener { videoPicker.launch("video/*") }
         }
-        val left = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setBackgroundColor(Color.BLACK)
+        page.addView(openVideo, LinearLayout.LayoutParams(-1, 56))
+
+        val openAudio = button("OPEN AUDIO").apply {
+            textSize = 14f
+            minHeight = 48
+            minimumHeight = 48
+            setOnClickListener { audioPicker.launch("audio/*") }
         }
+        page.addView(openAudio, LinearLayout.LayoutParams(-1, 52))
+
         playerView = PlayerView(this).apply {
-            useController = false
+            useController = true
+            controllerAutoShow = true
+            controllerShowTimeoutMs = 4000
             setShowBuffering(PlayerView.SHOW_BUFFERING_WHEN_PLAYING)
             setBackgroundColor(Color.BLACK)
+            setResizeMode(androidx.media3.ui.AspectRatioFrameLayout.RESIZE_MODE_FIT)
         }
-        left.addView(playerView, LinearLayout.LayoutParams(-1, 0, 1f))
+        page.addView(playerView, LinearLayout.LayoutParams(-1, 260))
 
-        val transport = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
+        status = label("READY  •  Choose a video or audio file", 12f, GOLD).apply {
             gravity = Gravity.CENTER
-            setPadding(1, 2, 1, 1)
-            setBackgroundColor(BG)
+            setPadding(4, 12, 4, 12)
         }
-        transport.addView(button("↶ 10s").apply { setOnClickListener { player?.seekBack() } },
-            LinearLayout.LayoutParams(0, -2, 1f))
-        playButton = button("▶ PLAY", true).apply {
-            setOnClickListener {
-                val p = player ?: return@setOnClickListener
-                if (p.isPlaying) p.pause() else {
-                    if (p.playbackState == Player.STATE_ENDED) p.seekTo(0)
-                    p.play()
-                }
-                refreshPlayButton()
-            }
-        }
-        transport.addView(playButton, LinearLayout.LayoutParams(0, -2, 1.2f))
-        transport.addView(button("■ STOP").apply {
-            setOnClickListener { player?.pause(); player?.seekTo(0); refreshPlayButton() }
-        }, LinearLayout.LayoutParams(0, -2, 1f))
-        transport.addView(button("10s ↷").apply { setOnClickListener { player?.seekForward() } },
-            LinearLayout.LayoutParams(0, -2, 1f))
-        left.addView(transport)
-        body.addView(left, LinearLayout.LayoutParams(0, -1, 7f))
+        page.addView(status, LinearLayout.LayoutParams(-1, -2))
 
-        val panel = LinearLayout(this).apply {
+        val soundCard = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setBackgroundColor(PANEL)
-            setPadding(8)
+            setPadding(12)
         }
-        panel.addView(label("ROYAL SOUND ENGINE", 14f, GOLD))
-        panel.addView(label("VIRTUAL 3D SURROUND", 11f, Color.WHITE))
-        surroundLabel = label("Effect strength  •  $surroundLevel%", 10f, MUTED)
-        panel.addView(surroundLabel)
-        panel.addView(SeekBar(this).apply {
+        soundCard.addView(label("SOUND SETTINGS", 16f, GOLD))
+        soundCard.addView(label("VIRTUAL 3D SURROUND", 12f, Color.WHITE))
+        surroundLabel = label("Effect strength  •  $surroundLevel%", 11f, MUTED)
+        soundCard.addView(surroundLabel)
+        soundCard.addView(SeekBar(this).apply {
             max = 100
             progress = surroundLevel
             setOnSeekBarChangeListener(seekListener { value ->
@@ -162,10 +140,10 @@ class MainActivity : ComponentActivity() {
                 applyAudioEffects()
             })
         })
-        panel.addView(label("BASS ENHANCER", 11f, Color.WHITE))
-        bassLabel = label("Bass level  •  $bassLevel%", 10f, MUTED)
-        panel.addView(bassLabel)
-        panel.addView(SeekBar(this).apply {
+        soundCard.addView(label("BASS ENHANCER", 12f, Color.WHITE))
+        bassLabel = label("Bass level  •  $bassLevel%", 11f, MUTED)
+        soundCard.addView(bassLabel)
+        soundCard.addView(SeekBar(this).apply {
             max = 100
             progress = bassLevel
             setOnSeekBarChangeListener(seekListener { value ->
@@ -174,7 +152,7 @@ class MainActivity : ComponentActivity() {
                 applyAudioEffects()
             })
         })
-        panel.addView(button("RESET SOUND").apply {
+        soundCard.addView(button("RESET SOUND").apply {
             setOnClickListener {
                 surroundLevel = 0
                 bassLevel = 0
@@ -182,29 +160,15 @@ class MainActivity : ComponentActivity() {
                 bassLabel.text = "Bass level  •  0%"
                 applyAudioEffects()
             }
-        })
-        panel.addView(button("EXPORT 3D WAV", true).apply {
+        }, LinearLayout.LayoutParams(-1, 48))
+        soundCard.addView(button("EXPORT SPATIAL WAV", true).apply {
             setOnClickListener {
                 if (selectedAudioUri == null) status.text = "Open an audio file first to export."
                 else exportPicker.launch("ROYAL_SPATIAL_AUDIO.wav")
             }
-        })
-        panel.addView(label("Exports processed stereo WAV", 9f, MUTED))
-        // Controls remain reachable on short landscape screens instead of being clipped.
-        val panelScroll = ScrollView(this).apply {
-            isFillViewport = false
-            setBackgroundColor(PANEL)
-            addView(panel)
-        }
-        body.addView(panelScroll, LinearLayout.LayoutParams(0, -1, 3f))
-        root.addView(body, LinearLayout.LayoutParams(-1, 0, 1f))
-
-        status = label("READY  •  Open a video or audio file", 10f, GOLD).apply {
-            gravity = Gravity.CENTER
-            setPadding(4, 7, 4, 2)
-        }
-        root.addView(status)
-        setContentView(root)
+        }, LinearLayout.LayoutParams(-1, 48))
+        page.addView(soundCard, LinearLayout.LayoutParams(-1, -2))
+        setContentView(scroller)
     }
 
     private fun seekListener(onProgress: (Int) -> Unit) = object : SeekBar.OnSeekBarChangeListener {
