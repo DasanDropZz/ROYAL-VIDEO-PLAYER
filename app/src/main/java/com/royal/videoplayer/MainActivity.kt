@@ -8,6 +8,7 @@ import android.view.View
 import android.widget.Button
 import android.widget.LinearLayout
 import android.widget.SeekBar
+import android.widget.ScrollView
 import android.widget.TextView
 import androidx.activity.ComponentActivity
 import androidx.activity.result.contract.ActivityResultContracts
@@ -51,6 +52,8 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         requestedOrientation = android.content.pm.ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE
+        // Keep Android status and navigation bars visible; never force immersive full-screen.
+        window.decorView.systemUiVisibility = View.SYSTEM_UI_FLAG_VISIBLE
         buildInterface()
     }
 
@@ -69,32 +72,34 @@ class MainActivity : ComponentActivity() {
             isAllCaps = false
             setTextColor(if (gold) Color.rgb(15, 15, 18) else Color.WHITE)
             setBackgroundColor(if (gold) GOLD else PANEL)
-            minHeight = 42
-            minimumHeight = 42
-            setPadding(8, 3, 8, 3)
+            minHeight = 36
+            minimumHeight = 36
+            setPadding(4, 1, 4, 1)
         }
 
     private fun buildInterface() {
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setBackgroundColor(BG)
-            setPadding(10)
+            setPadding(6)
+            clipChildren = false
+            clipToPadding = false
         }
         val header = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-            setPadding(4, 0, 4, 8)
+            setPadding(2, 0, 2, 4)
         }
         val brand = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-        brand.addView(label("ROYAL", 21f, GOLD))
-        brand.addView(label("VIDEO  •  SPATIAL AUDIO STUDIO", 9f, MUTED))
-        header.addView(brand, LinearLayout.LayoutParams(0, -2, 1f))
+        brand.addView(label("ROYAL", 17f, GOLD))
+        brand.addView(label("VIDEO PLAYER", 8f, MUTED))
+        header.addView(brand, LinearLayout.LayoutParams(0, -2, 0.8f))
         header.addView(button("OPEN VIDEO", true).apply {
             setOnClickListener { videoPicker.launch(arrayOf("video/*")) }
-        })
+        }, LinearLayout.LayoutParams(0, 38, 1.15f))
         header.addView(button("OPEN AUDIO").apply {
             setOnClickListener { audioPicker.launch(arrayOf("audio/*")) }
-        })
+        }, LinearLayout.LayoutParams(0, 38, 1.15f))
         root.addView(header)
 
         val body = LinearLayout(this).apply {
@@ -115,7 +120,7 @@ class MainActivity : ComponentActivity() {
         val transport = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER
-            setPadding(2, 6, 2, 2)
+            setPadding(1, 2, 1, 1)
             setBackgroundColor(BG)
         }
         transport.addView(button("↶ 10s").apply { setOnClickListener { player?.seekBack() } },
@@ -137,12 +142,12 @@ class MainActivity : ComponentActivity() {
         transport.addView(button("10s ↷").apply { setOnClickListener { player?.seekForward() } },
             LinearLayout.LayoutParams(0, -2, 1f))
         left.addView(transport)
-        body.addView(left, LinearLayout.LayoutParams(0, -1, 7.1f))
+        body.addView(left, LinearLayout.LayoutParams(0, -1, 7f))
 
         val panel = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setBackgroundColor(PANEL)
-            setPadding(12)
+            setPadding(8)
         }
         panel.addView(label("ROYAL SOUND ENGINE", 14f, GOLD))
         panel.addView(label("VIRTUAL 3D SURROUND", 11f, Color.WHITE))
@@ -178,7 +183,6 @@ class MainActivity : ComponentActivity() {
                 applyAudioEffects()
             }
         })
-        panel.addView(View(this), LinearLayout.LayoutParams(1, 0, 1f))
         panel.addView(button("EXPORT 3D WAV", true).apply {
             setOnClickListener {
                 if (selectedAudioUri == null) status.text = "Open an audio file first to export."
@@ -186,7 +190,13 @@ class MainActivity : ComponentActivity() {
             }
         })
         panel.addView(label("Exports processed stereo WAV", 9f, MUTED))
-        body.addView(panel, LinearLayout.LayoutParams(0, -1, 2.9f))
+        // Controls remain reachable on short landscape screens instead of being clipped.
+        val panelScroll = ScrollView(this).apply {
+            isFillViewport = false
+            setBackgroundColor(PANEL)
+            addView(panel)
+        }
+        body.addView(panelScroll, LinearLayout.LayoutParams(0, -1, 3f))
         root.addView(body, LinearLayout.LayoutParams(-1, 0, 1f))
 
         status = label("READY  •  Open a video or audio file", 10f, GOLD).apply {
