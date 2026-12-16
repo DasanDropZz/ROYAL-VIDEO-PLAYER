@@ -44,17 +44,11 @@ class MainActivity : ComponentActivity() {
     private lateinit var playButton: Button
     private lateinit var surroundLabel: TextView
     private lateinit var bassLabel: TextView
-    private lateinit var timeline: SeekBar
-    private lateinit var currentTimeLabel: TextView
-    private lateinit var durationLabel: TextView
-    private lateinit var mediaTitle: TextView
-    private var isSeekingByUser = false
     private lateinit var emptyState: TextView
     private lateinit var controlsDock: LinearLayout
     private lateinit var controlsTopBar: LinearLayout
     private val controlsHandler = Handler(Looper.getMainLooper())
     private val hideControlsTask = Runnable { hidePlayerControls() }
-    private val progressTask = object : Runnable { override fun run() { updateTimeline(); controlsHandler.postDelayed(this, 250L) } }
     private val exportExecutor = Executors.newSingleThreadExecutor()
     private var surroundLevel = 65
     private var bassLevel = 35
@@ -186,6 +180,7 @@ class MainActivity : ComponentActivity() {
             background = glassButton()
             setOnClickListener { shareCurrentMedia() }
         }, LinearLayout.LayoutParams(62, 42).apply { marginStart = 6 })
+        controlsTopBar = toolbar
         root.addView(toolbar, LinearLayout.LayoutParams(-1, 52))
         
         val screenFrame = FrameLayout(this).apply {
@@ -393,37 +388,6 @@ class MainActivity : ComponentActivity() {
         return super.dispatchTouchEvent(ev)
     }
 
-
-    private fun formatTime(ms: Long): String {
-        if (ms < 0 || ms == androidx.media3.common.C.TIME_UNSET) return "00:00"
-        val total = ms / 1000L
-        return if (total >= 3600L) String.format("%d:%02d:%02d", total / 3600L, (total % 3600L) / 60L, total % 60L)
-        else String.format("%02d:%02d", total / 60L, total % 60L)
-    }
-
-    private fun updateTimeline() {
-        val p = player ?: return
-        val duration = p.duration
-        if (duration > 0) {
-            if (!isSeekingByUser) timeline.progress = ((p.currentPosition * 1000L) / duration).toInt().coerceIn(0, 1000)
-            currentTimeLabel.text = formatTime(p.currentPosition)
-            durationLabel.text = formatTime(duration)
-        } else {
-            if (!isSeekingByUser) timeline.progress = 0
-            currentTimeLabel.text = formatTime(p.currentPosition)
-            durationLabel.text = "00:00"
-        }
-    }
-
-    private fun shareCurrentMedia() {
-        val uri = selectedMediaUri ?: run { status.text = "Open a video first."; return }
-        val intent = Intent(Intent.ACTION_SEND).apply {
-            type = contentResolver.getType(uri) ?: "video/*"
-            putExtra(Intent.EXTRA_STREAM, uri)
-            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-        }
-        startActivity(Intent.createChooser(intent, "Share video"))
-    }
 
     private fun showVolumePopup(anchor: View) {
         val panel = LinearLayout(this).apply {
