@@ -51,6 +51,7 @@ class MainActivity : ComponentActivity() {
     private var isSeekingByUser = false
     private lateinit var emptyState: TextView
     private lateinit var controlsDock: LinearLayout
+    private lateinit var controlsTopBar: LinearLayout
     private val controlsHandler = Handler(Looper.getMainLooper())
     private val hideControlsTask = Runnable { hidePlayerControls() }
     private val progressTask = object : Runnable { override fun run() { updateTimeline(); controlsHandler.postDelayed(this, 250L) } }
@@ -137,7 +138,7 @@ class MainActivity : ComponentActivity() {
         }
 
 
-        val topBar = LinearLayout(this).apply {
+        controlsTopBar = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
             background = glassBackground(24f)
@@ -149,7 +150,7 @@ class MainActivity : ComponentActivity() {
                 background = glassButton()
                 setOnClickListener { action() }
             }
-        topBar.addView(topAction("‹") { player?.seekTo(0) }, LinearLayout.LayoutParams(42, 42).apply { marginEnd = 7 })
+        controlsTopBar.addView(topAction("‹") { player?.seekTo(0) }, LinearLayout.LayoutParams(42, 42).apply { marginEnd = 7 })
         mediaTitle = label("ROYAL VIDEO PLAYER", 13f, Color.rgb(205, 238, 245)).apply {
             gravity = Gravity.CENTER_VERTICAL
             maxLines = 1
@@ -158,8 +159,8 @@ class MainActivity : ComponentActivity() {
         topBar.addView(mediaTitle, LinearLayout.LayoutParams(0, 42, 1f))
         topBar.addView(topAction("＋") { videoPicker.launch("video/*") }, LinearLayout.LayoutParams(42, 42).apply { marginStart = 5 })
         topBar.addView(topAction("⇧") { shareCurrentMedia() }, LinearLayout.LayoutParams(42, 42).apply { marginStart = 5 })
-        topBar.addView(topAction("⋯") { showPlayerMenu(it) }, LinearLayout.LayoutParams(42, 42).apply { marginStart = 5 })
-        root.addView(topBar, LinearLayout.LayoutParams(-1, 54).apply { bottomMargin = 8 })
+        topBar.addView(topAction("⋯") { showPlayerMenu(controlsTopBar) }, LinearLayout.LayoutParams(42, 42).apply { marginStart = 5 })
+        root.addView(controlsTopBar, LinearLayout.LayoutParams(-1, 54).apply { bottomMargin = 8 })
 
         val screenFrame = FrameLayout(this).apply {
             background = glassBackground(24f)
@@ -272,6 +273,7 @@ class MainActivity : ComponentActivity() {
 
     private fun showPlayerControls() {
         if (!::controlsDock.isInitialized) return
+        controlsTopBar.visibility = View.VISIBLE
         controlsDock.visibility = View.VISIBLE
         controlsDock.animate().alpha(1f).setDuration(180).start()
         controlsHandler.removeCallbacks(hideControlsTask)
@@ -279,7 +281,8 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun hidePlayerControls() {
-        if (!::controlsDock.isInitialized) return
+        if (!::controlsDock.isInitialized || !::controlsTopBar.isInitialized) return
+        controlsTopBar.visibility = View.GONE
         controlsDock.animate().alpha(0f).setDuration(220).withEndAction { controlsDock.visibility = View.GONE }.start()
     }
 
