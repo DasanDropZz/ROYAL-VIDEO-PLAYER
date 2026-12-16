@@ -10,6 +10,7 @@ import android.os.Bundle
 import android.view.Gravity
 import android.view.View
 import android.widget.Button
+import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.PopupMenu
 import android.widget.Toast
@@ -127,8 +128,7 @@ class MainActivity : ComponentActivity() {
         }
         root.addView(brand, LinearLayout.LayoutParams(-1, 26))
 
-        val screenFrame = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
+        val screenFrame = FrameLayout(this).apply {
             background = glassBackground(26f)
             setPadding(3)
         }
@@ -147,9 +147,9 @@ class MainActivity : ComponentActivity() {
                 intArrayOf(Color.rgb(15, 42, 54), Color.rgb(8, 15, 25))
             ).apply { cornerRadius = 22f }
         }
-        screenFrame.addView(playerView, LinearLayout.LayoutParams(-1, 0, 1f))
-        // Empty-state hint remains above the black player surface until media is selected.
-        screenFrame.addView(emptyState, LinearLayout.LayoutParams(-1, 0, 0f))
+        screenFrame.addView(playerView, FrameLayout.LayoutParams(-1, -1))
+        // Floating hint sits over the video surface until a file is opened.
+        screenFrame.addView(emptyState, FrameLayout.LayoutParams(-1, -1))
         root.addView(screenFrame, LinearLayout.LayoutParams(-1, 0, 1f).apply {
             bottomMargin = 10
         })
