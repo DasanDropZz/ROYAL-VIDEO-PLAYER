@@ -108,7 +108,7 @@ class MainActivity : ComponentActivity() {
             intArrayOf(Color.argb(205, 42, 66, 82), Color.argb(185, 18, 25, 36), Color.argb(210, 12, 18, 28))
         ).apply {
             cornerRadius = radius
-            setStroke((1.2f * resources.displayMetrics.density), Color.argb(110, 170, 220, 235))
+            setStroke((1.2f * resources.displayMetrics.density).toInt().coerceAtLeast(1), Color.argb(110, 170, 220, 235))
         }
 
     private fun buildInterface() {
@@ -267,7 +267,7 @@ class MainActivity : ComponentActivity() {
                 intArrayOf(Color.argb(175, 75, 104, 120), Color.argb(175, 24, 40, 54))
         ).apply {
             cornerRadius = 18f
-            setStroke(1f, Color.argb(115, 195, 235, 245))
+            setStroke(1, Color.argb(115, 195, 235, 245))
         }
 
     private fun showFileMenu(anchor: View) {
