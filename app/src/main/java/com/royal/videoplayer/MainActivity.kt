@@ -232,13 +232,13 @@ class MainActivity : ComponentActivity() {
         releaseEffects()
         try {
             virtualizer = Virtualizer(0, sessionId).apply {
-                strength = (surroundLevel * 10).toShort()
+                setStrength((surroundLevel * 10).toShort())
                 enabled = surroundLevel > 0
             }
         } catch (_: Exception) { status.text = "Device virtual surround effect unavailable" }
         try {
             bassBoost = BassBoost(0, sessionId).apply {
-                strength = (bassLevel * 10).toShort()
+                setStrength((bassLevel * 10).toShort())
                 enabled = bassLevel > 0
             }
         } catch (_: Exception) { }
@@ -247,11 +247,11 @@ class MainActivity : ComponentActivity() {
     private fun applyAudioEffects() {
         try {
             virtualizer?.let {
-                it.strength = (surroundLevel * 10).toShort()
+                it.setStrength((surroundLevel * 10).toShort())
                 it.enabled = surroundLevel > 0
             }
             bassBoost?.let {
-                it.strength = (bassLevel * 10).toShort()
+                it.setStrength((bassLevel * 10).toShort())
                 it.enabled = bassLevel > 0
             }
         } catch (_: Exception) {
