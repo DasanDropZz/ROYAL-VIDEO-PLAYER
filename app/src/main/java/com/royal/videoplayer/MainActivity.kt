@@ -390,6 +390,9 @@ class MainActivity : ComponentActivity() {
     private fun playMedia(uri: Uri, isAudio: Boolean) {
         selectedMediaUri = uri
         if (isAudio) selectedAudioUri = uri
+        // Remove the startup placeholder so the actual video surface is visible.
+        emptyState.visibility = View.GONE
+        playerView.visibility = View.VISIBLE
         releaseEffects()
         player?.release()
         player = ExoPlayer.Builder(this)
@@ -400,6 +403,9 @@ class MainActivity : ComponentActivity() {
                 p.setMediaItem(MediaItem.fromUri(uri))
                 p.addListener(object : Player.Listener {
                     override fun onIsPlayingChanged(isPlaying: Boolean) = refreshPlayButton()
+                    override fun onPlayerError(error: androidx.media3.common.PlaybackException) {
+                        status.text = "PLAYBACK ERROR  •  ${error.errorCodeName}"
+                    }
                     override fun onAudioSessionIdChanged(audioSessionId: Int) {
                         attachAudioEffects(audioSessionId)
                     }
