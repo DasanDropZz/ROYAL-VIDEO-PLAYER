@@ -4,8 +4,10 @@ import android.graphics.Color
 import android.net.Uri
 import android.os.Bundle
 import android.view.Gravity
+import android.view.View
 import android.widget.Button
 import android.widget.LinearLayout
+import android.widget.SeekBar
 import android.widget.TextView
 import androidx.activity.ComponentActivity
 import androidx.activity.result.contract.ActivityResultContracts
@@ -14,28 +16,37 @@ import androidx.media3.common.MediaItem
 import androidx.media3.common.Player
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.ui.PlayerView
+import android.media.audiofx.BassBoost
+import android.media.audiofx.Virtualizer
+import java.util.concurrent.Executors
 
 class MainActivity : ComponentActivity() {
-
-    private var exoPlayer: ExoPlayer? = null
+    private var player: ExoPlayer? = null
+    private var virtualizer: Virtualizer? = null
+    private var bassBoost: BassBoost? = null
+    private var selectedAudioUri: Uri? = null
     private lateinit var playerView: PlayerView
-    private lateinit var statusText: TextView
-    private lateinit var playPauseButton: Button
+    private lateinit var status: TextView
+    private lateinit var playButton: Button
+    private lateinit var surroundLabel: TextView
+    private lateinit var bassLabel: TextView
+    private val exportExecutor = Executors.newSingleThreadExecutor()
+    private var surroundLevel = 65
+    private var bassLevel = 35
 
-    private val videoPicker =
-        registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? ->
-            uri?.let { selectedUri ->
-                try {
-                    contentResolver.takePersistableUriPermission(
-                        selectedUri,
-                        android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION
-                    )
-                } catch (_: SecurityException) {
-                    // The provider may not support persistable permissions.
-                }
-                playVideo(selectedUri)
-            }
+    private val videoPicker = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        uri?.let { playMedia(it, false) }
+    }
+    private val audioPicker = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        uri?.let {
+            selectedAudioUri = it
+            playMedia(it, true)
         }
+    }
+    private val exportPicker = registerForActivityResult(ActivityResultContracts.CreateDocument("audio/wav")) { output ->
+        val input = selectedAudioUri
+        if (output != null && input != null) exportAudio(input, output)
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -43,148 +54,252 @@ class MainActivity : ComponentActivity() {
         buildInterface()
     }
 
-    private fun makeButton(label: String, gold: Boolean = false): Button {
-        return Button(this).apply {
-            text = label
-            textSize = 12f
-            isAllCaps = false
-            setTextColor(if (gold) Color.BLACK else Color.WHITE)
-            setBackgroundColor(if (gold) Color.rgb(215, 180, 106) else Color.rgb(34, 39, 49))
-            minHeight = 44
-            minimumHeight = 44
-            setPadding(8, 4, 8, 4)
+    private fun label(value: String, size: Float = 12f, color: Int = Color.WHITE): TextView =
+        TextView(this).apply {
+            text = value
+            textSize = size
+            setTextColor(color)
+            gravity = Gravity.CENTER_VERTICAL
         }
-    }
+
+    private fun button(value: String, gold: Boolean = false): Button =
+        Button(this).apply {
+            text = value
+            textSize = 11f
+            isAllCaps = false
+            setTextColor(if (gold) Color.rgb(15, 15, 18) else Color.WHITE)
+            setBackgroundColor(if (gold) GOLD else PANEL)
+            minHeight = 42
+            minimumHeight = 42
+            setPadding(8, 3, 8, 3)
+        }
 
     private fun buildInterface() {
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setBackgroundColor(Color.rgb(8, 10, 15))
-            setPadding(12)
+            setBackgroundColor(BG)
+            setPadding(10)
         }
-
         val header = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
+            setPadding(4, 0, 4, 8)
         }
-
-        val title = TextView(this).apply {
-            text = "ROYAL VIDEO PLAYER"
-            textSize = 17f
-            setTextColor(Color.rgb(224, 190, 119))
-            letterSpacing = 0.06f
-            setPadding(8, 4, 8, 4)
-        }
-
-        val openButton = makeButton("＋ OPEN VIDEO", true).apply {
+        val brand = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        brand.addView(label("ROYAL", 21f, GOLD))
+        brand.addView(label("VIDEO  •  SPATIAL AUDIO STUDIO", 9f, MUTED))
+        header.addView(brand, LinearLayout.LayoutParams(0, -2, 1f))
+        header.addView(button("OPEN VIDEO", true).apply {
             setOnClickListener { videoPicker.launch(arrayOf("video/*")) }
+        })
+        header.addView(button("OPEN AUDIO").apply {
+            setOnClickListener { audioPicker.launch(arrayOf("audio/*")) }
+        })
+        root.addView(header)
+
+        val body = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            weightSum = 10f
         }
-
-        header.addView(title, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
-        header.addView(openButton)
-
+        val left = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setBackgroundColor(Color.BLACK)
+        }
         playerView = PlayerView(this).apply {
             useController = false
             setShowBuffering(PlayerView.SHOW_BUFFERING_WHEN_PLAYING)
             setBackgroundColor(Color.BLACK)
         }
+        left.addView(playerView, LinearLayout.LayoutParams(-1, 0, 1f))
 
-        val controls = LinearLayout(this).apply {
+        val transport = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER
+            setPadding(2, 6, 2, 2)
+            setBackgroundColor(BG)
         }
-
-        val backButton = makeButton("↶ 10s").apply {
-            setOnClickListener { exoPlayer?.seekBack() }
-        }
-
-        playPauseButton = makeButton("▶ PLAY", true).apply {
+        transport.addView(button("↶ 10s").apply { setOnClickListener { player?.seekBack() } },
+            LinearLayout.LayoutParams(0, -2, 1f))
+        playButton = button("▶ PLAY", true).apply {
             setOnClickListener {
-                val player = exoPlayer ?: return@setOnClickListener
-                if (player.isPlaying) {
-                    player.pause()
-                } else {
-                    if (player.playbackState == Player.STATE_ENDED) player.seekTo(0)
-                    player.play()
+                val p = player ?: return@setOnClickListener
+                if (p.isPlaying) p.pause() else {
+                    if (p.playbackState == Player.STATE_ENDED) p.seekTo(0)
+                    p.play()
                 }
-                updatePlayButton()
+                refreshPlayButton()
             }
         }
+        transport.addView(playButton, LinearLayout.LayoutParams(0, -2, 1.2f))
+        transport.addView(button("■ STOP").apply {
+            setOnClickListener { player?.pause(); player?.seekTo(0); refreshPlayButton() }
+        }, LinearLayout.LayoutParams(0, -2, 1f))
+        transport.addView(button("10s ↷").apply { setOnClickListener { player?.seekForward() } },
+            LinearLayout.LayoutParams(0, -2, 1f))
+        left.addView(transport)
+        body.addView(left, LinearLayout.LayoutParams(0, -1, 7.1f))
 
-        val stopButton = makeButton("■ STOP").apply {
+        val panel = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setBackgroundColor(PANEL)
+            setPadding(12)
+        }
+        panel.addView(label("ROYAL SOUND ENGINE", 14f, GOLD))
+        panel.addView(label("VIRTUAL 3D SURROUND", 11f, Color.WHITE))
+        surroundLabel = label("Effect strength  •  $surroundLevel%", 10f, MUTED)
+        panel.addView(surroundLabel)
+        panel.addView(SeekBar(this).apply {
+            max = 100
+            progress = surroundLevel
+            setOnSeekBarChangeListener(seekListener { value ->
+                surroundLevel = value
+                surroundLabel.text = "Effect strength  •  $value%"
+                applyAudioEffects()
+            })
+        })
+        panel.addView(label("BASS ENHANCER", 11f, Color.WHITE))
+        bassLabel = label("Bass level  •  $bassLevel%", 10f, MUTED)
+        panel.addView(bassLabel)
+        panel.addView(SeekBar(this).apply {
+            max = 100
+            progress = bassLevel
+            setOnSeekBarChangeListener(seekListener { value ->
+                bassLevel = value
+                bassLabel.text = "Bass level  •  $value%"
+                applyAudioEffects()
+            })
+        })
+        panel.addView(button("RESET SOUND").apply {
             setOnClickListener {
-                exoPlayer?.let { player ->
-                    player.pause()
-                    player.seekTo(0)
-                }
-                statusText.text = "Stopped"
-                updatePlayButton()
+                surroundLevel = 0
+                bassLevel = 0
+                surroundLabel.text = "Effect strength  •  0%"
+                bassLabel.text = "Bass level  •  0%"
+                applyAudioEffects()
             }
-        }
+        })
+        panel.addView(View(this), LinearLayout.LayoutParams(1, 0, 1f))
+        panel.addView(button("EXPORT 3D WAV", true).apply {
+            setOnClickListener {
+                if (selectedAudioUri == null) status.text = "Open an audio file first to export."
+                else exportPicker.launch("ROYAL_SPATIAL_AUDIO.wav")
+            }
+        })
+        panel.addView(label("Exports processed stereo WAV", 9f, MUTED))
+        body.addView(panel, LinearLayout.LayoutParams(0, -1, 2.9f))
+        root.addView(body, LinearLayout.LayoutParams(-1, 0, 1f))
 
-        val forwardButton = makeButton("10s ↷").apply {
-            setOnClickListener { exoPlayer?.seekForward() }
-        }
-
-        listOf(backButton, playPauseButton, stopButton, forwardButton).forEach { button ->
-            controls.addView(
-                button,
-                LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply {
-                    setMargins(5, 3, 5, 3)
-                }
-            )
-        }
-
-        statusText = TextView(this).apply {
-            text = "Select a video to play offline"
-            textSize = 11f
-            setTextColor(Color.LTGRAY)
+        status = label("READY  •  Open a video or audio file", 10f, GOLD).apply {
             gravity = Gravity.CENTER
-            setPadding(4, 2, 4, 2)
+            setPadding(4, 7, 4, 2)
         }
-
-        root.addView(header)
-        root.addView(
-            playerView,
-            LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT,
-                0,
-                1f
-            )
-        )
-        root.addView(controls)
-        root.addView(statusText)
+        root.addView(status)
         setContentView(root)
     }
 
-    private fun updatePlayButton() {
-        playPauseButton.text = if (exoPlayer?.isPlaying == true) "Ⅱ PAUSE" else "▶ PLAY"
+    private fun seekListener(onProgress: (Int) -> Unit) = object : SeekBar.OnSeekBarChangeListener {
+        override fun onProgressChanged(seekBar: SeekBar?, progress: Int, fromUser: Boolean) {
+            if (fromUser) onProgress(progress)
+        }
+        override fun onStartTrackingTouch(seekBar: SeekBar?) {}
+        override fun onStopTrackingTouch(seekBar: SeekBar?) {}
     }
 
-    private fun playVideo(uri: Uri) {
-        exoPlayer?.release()
-        exoPlayer = ExoPlayer.Builder(this)
+    private fun playMedia(uri: Uri, isAudio: Boolean) {
+        releaseEffects()
+        player?.release()
+        player = ExoPlayer.Builder(this)
             .setSeekBackIncrementMs(10_000)
             .setSeekForwardIncrementMs(10_000)
-            .build().also { player ->
-            playerView.player = player
-            player.setMediaItem(MediaItem.fromUri(uri))
-            player.addListener(object : Player.Listener {
-                override fun onIsPlayingChanged(isPlaying: Boolean) {
-                    updatePlayButton()
-                }
-            })
-            player.prepare()
-            player.playWhenReady = true
+            .build().also { p ->
+                playerView.player = p
+                p.setMediaItem(MediaItem.fromUri(uri))
+                p.addListener(object : Player.Listener {
+                    override fun onIsPlayingChanged(isPlaying: Boolean) = refreshPlayButton()
+                    override fun onAudioSessionIdChanged(audioSessionId: Int) {
+                        attachAudioEffects(audioSessionId)
+                    }
+                })
+                p.prepare()
+                p.playWhenReady = true
+                if (p.audioSessionId != 0) attachAudioEffects(p.audioSessionId)
+            }
+        status.text = if (isAudio) "AUDIO PLAYING  •  Virtual surround ready" else "VIDEO PLAYING  •  Sound engine ready"
+        refreshPlayButton()
+    }
+
+    private fun attachAudioEffects(sessionId: Int) {
+        releaseEffects()
+        try {
+            virtualizer = Virtualizer(0, sessionId).apply {
+                strength = (surroundLevel * 10).toShort()
+                enabled = surroundLevel > 0
+            }
+        } catch (_: Exception) { status.text = "Device virtual surround effect unavailable" }
+        try {
+            bassBoost = BassBoost(0, sessionId).apply {
+                strength = (bassLevel * 10).toShort()
+                enabled = bassLevel > 0
+            }
+        } catch (_: Exception) { }
+    }
+
+    private fun applyAudioEffects() {
+        try {
+            virtualizer?.let {
+                it.strength = (surroundLevel * 10).toShort()
+                it.enabled = surroundLevel > 0
+            }
+            bassBoost?.let {
+                it.strength = (bassLevel * 10).toShort()
+                it.enabled = bassLevel > 0
+            }
+        } catch (_: Exception) {
+            status.text = "Some audio effects are not supported by this device."
         }
-        statusText.text = "Playing selected video"
-        updatePlayButton()
+    }
+
+    private fun refreshPlayButton() {
+        if (::playButton.isInitialized) playButton.text =
+            if (player?.isPlaying == true) "Ⅱ PAUSE" else "▶ PLAY"
+    }
+
+    private fun exportAudio(input: Uri, output: Uri) {
+        status.text = "EXPORTING  •  Processing spatial stereo audio..."
+        exportExecutor.execute {
+            try {
+                PcmSpatialExporter.export(this, input, output, surroundLevel / 100f)
+                runOnUiThread { status.text = "EXPORT COMPLETE  •  Spatial WAV saved" }
+            } catch (e: Exception) {
+                runOnUiThread { status.text = "EXPORT FAILED  •  ${e.message ?: "Unsupported audio"}" }
+            }
+        }
+    }
+
+    private fun releaseEffects() {
+        try { virtualizer?.release() } catch (_: Exception) {}
+        try { bassBoost?.release() } catch (_: Exception) {}
+        virtualizer = null
+        bassBoost = null
     }
 
     override fun onStop() {
         super.onStop()
         playerView.player = null
-        exoPlayer?.release()
-        exoPlayer = null
+        releaseEffects()
+        player?.release()
+        player = null
+    }
+
+    override fun onDestroy() {
+        exportExecutor.shutdown()
+        super.onDestroy()
+    }
+
+    companion object {
+        private val BG = Color.rgb(8, 10, 16)
+        private val PANEL = Color.rgb(24, 28, 38)
+        private val GOLD = Color.rgb(224, 188, 112)
+        private val MUTED = Color.rgb(153, 161, 176)
     }
 }
