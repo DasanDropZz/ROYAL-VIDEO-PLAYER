@@ -13,7 +13,6 @@ import android.widget.LinearLayout
 import android.widget.PopupMenu
 import android.widget.Toast
 import android.widget.SeekBar
-import android.widget.ScrollView
 import android.widget.TextView
 import androidx.activity.ComponentActivity
 import androidx.activity.result.contract.ActivityResultContracts
@@ -58,10 +57,8 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        WindowCompat.setDecorFitsSystemWindows(window, true)
-        window.statusBarColor = Color.rgb(8, 10, 16)
-        window.navigationBarColor = Color.rgb(8, 10, 16)
-        window.decorView.systemUiVisibility = View.SYSTEM_UI_FLAG_VISIBLE
+        WindowCompat.setDecorFitsSystemWindows(window, false)
+        hideSystemBars()
         buildInterface()
     }
 
@@ -85,65 +82,67 @@ class MainActivity : ComponentActivity() {
             setPadding(4, 1, 4, 1)
         }
 
+    private fun hideSystemBars() {
+        @Suppress("DEPRECATION")
+        window.decorView.systemUiVisibility = (
+            View.SYSTEM_UI_FLAG_FULLSCREEN or
+            View.SYSTEM_UI_FLAG_HIDE_NAVIGATION or
+            View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY or
+            View.SYSTEM_UI_FLAG_LAYOUT_STABLE or
+            View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN or
+            View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION
+        )
+    }
+
+    override fun onWindowFocusChanged(hasFocus: Boolean) {
+        super.onWindowFocusChanged(hasFocus)
+        if (hasFocus) hideSystemBars()
+    }
+
     private fun buildInterface() {
-        // VLC-inspired layout: a clear toolbar and a dedicated File menu.
-        val statusBarHeight = resources.getIdentifier("status_bar_height", "dimen", "android")
-            .takeIf { it > 0 }?.let { resources.getDimensionPixelSize(it) } ?: (24 * resources.displayMetrics.density).toInt()
-        val page = LinearLayout(this).apply {
+        // Landscape full-screen player. Every app control stays in the bottom dock.
+        val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setBackgroundColor(BG)
-            // Explicit safe-area spacing prevents the toolbar hiding behind Android status icons.
-            setPadding(10, statusBarHeight + 8, 10, 10)
+            setBackgroundColor(Color.BLACK)
         }
-        val scroller = ScrollView(this).apply {
-            isFillViewport = true
-            isVerticalScrollBarEnabled = true
-            addView(page)
-        }
-
-        val toolbar = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-            setBackgroundColor(PANEL)
-            setPadding(12, 4, 8, 4)
-        }
-        toolbar.addView(label("ROYAL PLAYER", 19f, GOLD),
-            LinearLayout.LayoutParams(0, 54, 1f))
-        val fileMenuButton = button("FILE  ▾", true).apply {
-            textSize = 14f
-            minHeight = 44
-            minimumHeight = 44
-            setOnClickListener { showFileMenu(this) }
-        }
-        toolbar.addView(fileMenuButton, LinearLayout.LayoutParams(104, 48))
-        page.addView(toolbar, LinearLayout.LayoutParams(-1, 58))
-
-        page.addView(label("VIDEO / AUDIO PLAYER", 12f, MUTED).apply {
-            gravity = Gravity.CENTER
-        }, LinearLayout.LayoutParams(-1, 34))
 
         playerView = PlayerView(this).apply {
-            useController = true
-            controllerAutoShow = true
-            controllerShowTimeoutMs = 4000
+            useController = false
             setShowBuffering(PlayerView.SHOW_BUFFERING_WHEN_PLAYING)
             setBackgroundColor(Color.BLACK)
             setResizeMode(androidx.media3.ui.AspectRatioFrameLayout.RESIZE_MODE_FIT)
         }
-        page.addView(playerView, LinearLayout.LayoutParams(-1, 230))
+        root.addView(playerView, LinearLayout.LayoutParams(-1, 0, 1f))
 
-        val transport = LinearLayout(this).apply {
+        val dock = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setBackgroundColor(BG)
+            setPadding(8, 5, 8, 6)
+        }
+
+        status = label("READY  •  Open a video or audio file", 11f, GOLD).apply {
+            gravity = Gravity.CENTER_VERTICAL
+            maxLines = 1
+        }
+        dock.addView(status, LinearLayout.LayoutParams(-1, 24))
+
+        val controls = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER
+            gravity = Gravity.CENTER_VERTICAL
             setBackgroundColor(PANEL)
-            setPadding(4, 6, 4, 6)
+            setPadding(4, 3, 4, 3)
         }
-        val backButton = button("↶ 10s").apply {
+        controls.addView(button("FILE ▾", true).apply {
+            textSize = 12f
+            setOnClickListener { showFileMenu(this) }
+        }, LinearLayout.LayoutParams(76, 44))
+
+        controls.addView(button("↶10").apply {
             setOnClickListener { player?.let { p -> p.seekTo((p.currentPosition - 10_000).coerceAtLeast(0)) } }
-        }
-        transport.addView(backButton, LinearLayout.LayoutParams(0, 48, 1f))
-        playButton = button("▶ PLAY", true).apply {
-            textSize = 14f
+        }, LinearLayout.LayoutParams(0, 44, 0.8f))
+
+        playButton = button("▶").apply {
+            textSize = 17f
             setOnClickListener {
                 player?.let { p ->
                     if (p.isPlaying) p.pause() else p.play()
@@ -151,73 +150,75 @@ class MainActivity : ComponentActivity() {
                 }
             }
         }
-        transport.addView(playButton, LinearLayout.LayoutParams(0, 48, 1.25f))
-        transport.addView(button("■ STOP").apply {
+        controls.addView(playButton, LinearLayout.LayoutParams(0, 44, 0.9f))
+
+        controls.addView(button("■").apply {
+            textSize = 16f
             setOnClickListener {
                 player?.stop()
                 player?.seekTo(0)
                 refreshPlayButton()
                 status.text = "STOPPED"
             }
-        }, LinearLayout.LayoutParams(0, 48, 1f))
-        transport.addView(button("10s ↷").apply {
-            setOnClickListener { player?.let { p -> p.seekTo((p.currentPosition + 10_000).coerceAtMost(p.duration.coerceAtLeast(0))) } }
-        }, LinearLayout.LayoutParams(0, 48, 1f))
-        page.addView(transport, LinearLayout.LayoutParams(-1, 60))
+        }, LinearLayout.LayoutParams(0, 44, 0.8f))
 
-        status = label("READY  •  Choose a video or audio file", 12f, GOLD).apply {
-            gravity = Gravity.CENTER
-            setPadding(4, 12, 4, 12)
-        }
-        page.addView(status, LinearLayout.LayoutParams(-1, -2))
+        controls.addView(button("10↷").apply {
+            setOnClickListener { player?.let { p ->
+                val target = if (p.duration > 0) (p.currentPosition + 10_000).coerceAtMost(p.duration) else p.currentPosition + 10_000
+                p.seekTo(target)
+            } }
+        }, LinearLayout.LayoutParams(0, 44, 0.8f))
 
-        val soundCard = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setBackgroundColor(PANEL)
-            setPadding(12)
+        controls.addView(button("RESET").apply {
+            setOnClickListener {
+                surroundLevel = 0
+                bassLevel = 0
+                surroundLabel.text = "SURROUND 0%"
+                bassLabel.text = "BASS 0%"
+                applyAudioEffects()
+            }
+        }, LinearLayout.LayoutParams(0, 44, 0.8f))
+
+        controls.addView(button("SAVE WAV", true).apply {
+            setOnClickListener {
+                if (selectedAudioUri == null) status.text = "Open an audio file first to export WAV."
+                else exportPicker.launch("ROYAL_SPATIAL_AUDIO.wav")
+            }
+        }, LinearLayout.LayoutParams(0, 44, 1.1f))
+        dock.addView(controls, LinearLayout.LayoutParams(-1, 50))
+
+        val soundRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(4, 2, 4, 0)
         }
-        soundCard.addView(label("SOUND SETTINGS", 16f, GOLD))
-        soundCard.addView(label("VIRTUAL 3D SURROUND", 12f, Color.WHITE))
-        surroundLabel = label("Effect strength  •  $surroundLevel%", 11f, MUTED)
-        soundCard.addView(surroundLabel)
-        soundCard.addView(SeekBar(this).apply {
+        surroundLabel = label("SURROUND $surroundLevel%", 10f, GOLD)
+        soundRow.addView(surroundLabel, LinearLayout.LayoutParams(92, 28))
+        soundRow.addView(SeekBar(this).apply {
             max = 100
             progress = surroundLevel
             setOnSeekBarChangeListener(seekListener { value ->
                 surroundLevel = value
-                surroundLabel.text = "Effect strength  •  $value%"
+                surroundLabel.text = "SURROUND $value%"
                 applyAudioEffects()
             })
-        })
-        soundCard.addView(label("BASS ENHANCER", 12f, Color.WHITE))
-        bassLabel = label("Bass level  •  $bassLevel%", 11f, MUTED)
-        soundCard.addView(bassLabel)
-        soundCard.addView(SeekBar(this).apply {
+        }, LinearLayout.LayoutParams(0, 30, 1f))
+
+        bassLabel = label("BASS $bassLevel%", 10f, GOLD)
+        soundRow.addView(bassLabel, LinearLayout.LayoutParams(66, 28))
+        soundRow.addView(SeekBar(this).apply {
             max = 100
             progress = bassLevel
             setOnSeekBarChangeListener(seekListener { value ->
                 bassLevel = value
-                bassLabel.text = "Bass level  •  $value%"
+                bassLabel.text = "BASS $value%"
                 applyAudioEffects()
             })
-        })
-        soundCard.addView(button("RESET SOUND").apply {
-            setOnClickListener {
-                surroundLevel = 0
-                bassLevel = 0
-                surroundLabel.text = "Effect strength  •  0%"
-                bassLabel.text = "Bass level  •  0%"
-                applyAudioEffects()
-            }
-        }, LinearLayout.LayoutParams(-1, 48))
-        soundCard.addView(button("EXPORT SPATIAL WAV", true).apply {
-            setOnClickListener {
-                if (selectedAudioUri == null) status.text = "Open an audio file first to export."
-                else exportPicker.launch("ROYAL_SPATIAL_AUDIO.wav")
-            }
-        }, LinearLayout.LayoutParams(-1, 48))
-        page.addView(soundCard, LinearLayout.LayoutParams(-1, -2))
-        setContentView(scroller)
+        }, LinearLayout.LayoutParams(0, 30, 1f))
+        dock.addView(soundRow, LinearLayout.LayoutParams(-1, 32))
+
+        root.addView(dock, LinearLayout.LayoutParams(-1, -2))
+        setContentView(root)
     }
 
     private fun showFileMenu(anchor: View) {
