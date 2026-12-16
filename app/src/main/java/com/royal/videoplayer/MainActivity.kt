@@ -87,10 +87,13 @@ class MainActivity : ComponentActivity() {
 
     private fun buildInterface() {
         // VLC-inspired layout: a clear toolbar and a dedicated File menu.
+        val statusBarHeight = resources.getIdentifier("status_bar_height", "dimen", "android")
+            .takeIf { it > 0 }?.let { resources.getDimensionPixelSize(it) } ?: (24 * resources.displayMetrics.density).toInt()
         val page = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setBackgroundColor(BG)
-            setPadding(10)
+            // Explicit safe-area spacing prevents the toolbar hiding behind Android status icons.
+            setPadding(10, statusBarHeight + 8, 10, 10)
         }
         val scroller = ScrollView(this).apply {
             isFillViewport = true
@@ -127,7 +130,40 @@ class MainActivity : ComponentActivity() {
             setBackgroundColor(Color.BLACK)
             setResizeMode(androidx.media3.ui.AspectRatioFrameLayout.RESIZE_MODE_FIT)
         }
-        page.addView(playerView, LinearLayout.LayoutParams(-1, 260))
+        page.addView(playerView, LinearLayout.LayoutParams(-1, 230))
+
+        val transport = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER
+            setBackgroundColor(PANEL)
+            setPadding(4, 6, 4, 6)
+        }
+        val backButton = button("↶ 10s").apply {
+            setOnClickListener { player?.let { p -> p.seekTo((p.currentPosition - 10_000).coerceAtLeast(0)) } }
+        }
+        transport.addView(backButton, LinearLayout.LayoutParams(0, 48, 1f))
+        playButton = button("▶ PLAY", true).apply {
+            textSize = 14f
+            setOnClickListener {
+                player?.let { p ->
+                    if (p.isPlaying) p.pause() else p.play()
+                    refreshPlayButton()
+                }
+            }
+        }
+        transport.addView(playButton, LinearLayout.LayoutParams(0, 48, 1.25f))
+        transport.addView(button("■ STOP").apply {
+            setOnClickListener {
+                player?.stop()
+                player?.seekTo(0)
+                refreshPlayButton()
+                status.text = "STOPPED"
+            }
+        }, LinearLayout.LayoutParams(0, 48, 1f))
+        transport.addView(button("10s ↷").apply {
+            setOnClickListener { player?.let { p -> p.seekTo((p.currentPosition + 10_000).coerceAtMost(p.duration.coerceAtLeast(0))) } }
+        }, LinearLayout.LayoutParams(0, 48, 1f))
+        page.addView(transport, LinearLayout.LayoutParams(-1, 60))
 
         status = label("READY  •  Choose a video or audio file", 12f, GOLD).apply {
             gravity = Gravity.CENTER
