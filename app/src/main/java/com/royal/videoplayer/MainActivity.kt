@@ -241,51 +241,62 @@ class MainActivity : ComponentActivity() {
         timelineRow.addView(durationLabel, LinearLayout.LayoutParams(48, 30))
         controlsDock.addView(timelineRow, LinearLayout.LayoutParams(-1, 34))
 
-        val controlsRow = LinearLayout(this).apply {
+        val transportRow = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER
         }
-        fun addControl(text: String, width: Int = 54, action: () -> Unit) {
-            controlsRow.addView(button(text).apply {
-                textSize = 12f
-                background = glassButton()
+        fun transportButton(text: String, highlighted: Boolean = false, action: () -> Unit): Button {
+            return button(text).apply {
+                textSize = if (highlighted) 27f else 23f
+                typeface = android.graphics.Typeface.DEFAULT_BOLD
+                background = glassButton(highlighted)
+                minHeight = 0
+                minimumHeight = 0
+                setPadding(4, 0, 4, 0)
                 setOnClickListener { action(); showPlayerControls() }
-            }, LinearLayout.LayoutParams(width, 46).apply { marginEnd = 6 })
-        }
-        addControl("⏮", 48) { player?.let { p -> p.seekTo((p.currentPosition - 10_000L).coerceAtLeast(0L)) } }
-        playButton = button("▶").apply {
-            textSize = 19f
-            background = glassButton(true)
-            setOnClickListener {
-                player?.let { if (it.isPlaying) it.pause() else it.play() }
-                refreshPlayButton()
-                showPlayerControls()
             }
         }
-        controlsRow.addView(playButton, LinearLayout.LayoutParams(62, 48).apply { marginEnd = 6 })
-        addControl("⏭", 48) {
+        val backButton = transportButton("⏮") {
+            player?.let { p -> p.seekTo((p.currentPosition - 10_000L).coerceAtLeast(0L)) }
+        }
+        transportRow.addView(backButton, LinearLayout.LayoutParams(0, 62, 1f).apply { marginEnd = 8 })
+        playButton = transportButton("▶", true) {
+            player?.let { if (it.isPlaying) it.pause() else it.play() }
+            refreshPlayButton()
+        }
+        transportRow.addView(playButton, LinearLayout.LayoutParams(0, 62, 1.25f).apply { marginEnd = 8 })
+        val forwardButton = transportButton("⏭") {
             player?.let { p ->
                 val d = p.duration
                 p.seekTo(if (d > 0) (p.currentPosition + 10_000L).coerceAtMost(d) else p.currentPosition + 10_000L)
             }
         }
-        addControl("CC", 48) { toggleSubtitles() }
-        addControl("☷", 48) { showQueue() }
-        addControl("⋯", 48) { showPlaybackMenu(itAnchor = controlsRow) }
-        val volumeBox = LinearLayout(this).apply {
+        transportRow.addView(forwardButton, LinearLayout.LayoutParams(0, 62, 1f))
+        controlsDock.addView(transportRow, LinearLayout.LayoutParams(-1, 66).apply { topMargin = 4 })
+
+        val utilityRow = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
         }
-        volumeBox.addView(label("🔊", 12f), LinearLayout.LayoutParams(28, 36))
+        fun utilityButton(text: String, action: () -> Unit) {
+            utilityRow.addView(button(text).apply {
+                textSize = 11f
+                background = glassButton()
+                setOnClickListener { action(); showPlayerControls() }
+            }, LinearLayout.LayoutParams(52, 38).apply { marginEnd = 5 })
+        }
+        utilityButton("CC") { toggleSubtitles() }
+        utilityButton("☷") { showQueue() }
+        utilityButton("⋯") { showPlaybackMenu(utilityRow) }
+        utilityRow.addView(label("🔊", 12f), LinearLayout.LayoutParams(28, 38))
         volumeSlider = SeekBar(this).apply {
             max = 100
             progress = 100
             setOnSeekBarChangeListener(seekListener { value -> player?.volume = value / 100f })
         }
-        volumeBox.addView(volumeSlider, LinearLayout.LayoutParams(0, 36, 1f))
-        controlsRow.addView(volumeBox, LinearLayout.LayoutParams(0, 46, 1f))
-        controlsDock.addView(controlsRow, LinearLayout.LayoutParams(-1, 50))
-        root.addView(controlsDock, LinearLayout.LayoutParams(-1, 96))
+        utilityRow.addView(volumeSlider, LinearLayout.LayoutParams(0, 38, 1f))
+        controlsDock.addView(utilityRow, LinearLayout.LayoutParams(-1, 42).apply { topMargin = 3 })
+        root.addView(controlsDock, LinearLayout.LayoutParams(-1, 154))
 
         setContentView(root)
         screenFrame.setOnClickListener { showPlayerControls() }
